@@ -4,6 +4,20 @@ All notable changes to this skills repo are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-16
+
+Checked against the Lytics API as deployed on 2026-12-16. None of it has
+been run against a live account yet.
+
+### Fixed
+
+- **Flow event waits** (`lytics-flows`) now carry the caveats that decide
+  whether a wait can work: only live-collected events release one (import
+  jobs and bulk uploads may never do so, depending on the account); the
+  event that released a user isn't on the profile, so only a timeout edge
+  separates released users from timed-out ones; and an event that doesn't
+  fit the 64 KB per-update batch is skipped.
+
 ## [0.7.0] - 2026-12-16
 
 Checked against the Lytics API as deployed on 2026-12-16. None of it has
