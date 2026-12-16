@@ -2,7 +2,7 @@
 
 Copy metadata and account configuration between two Lytics accounts (`sync`), audit the difference (`compare`), or continue a halted run (`resume`). Use only when the user explicitly asks to sync, copy, promote, or compare between accounts.
 
-Supports segments, schema fields and mappings, flows, jobs, connections, Cloud Connect data models, auth providers, webhook templates, and account settings. Handles the hard parts that break naive copy: internal-ID remapping, dependency traversal, upsert-by-natural-key, schema-patches workflow, and OAuth pauses.
+Supports segments, schema fields and mappings, flows, jobs, connections, Cloud Connect data models and reference tables, auth providers, webhook templates, and account settings. Handles the hard parts that break naive copy: internal-ID remapping, dependency traversal, upsert-by-natural-key, schema-patches workflow, and OAuth pauses.
 
 Unlike the other modes, sync operates against **two** accounts per invocation. See the **Multi-Account** section of `references/auth.md` for credential resolution (profile config, fallback prompts, per-call env overrides). FilterQL parsing (for `INCLUDE slug`): `references/filterql-grammar.md`.
 
@@ -26,6 +26,7 @@ Examples:
 - `sync idconfig user from sandbox to prod`
 - `sync template qualtrics_audience_trigger from sandbox to prod`
 - `sync datamodel loyalty_members from sandbox to prod`
+- `sync reftable store_regions from sandbox to prod`
 - `sync templates --prefix qualtrics_ from sandbox to prod`
 - `sync all templates from sandbox to prod`
 - `compare templates from sandbox to prod`
@@ -34,7 +35,7 @@ Examples:
 - `resume ~/.lytics/sync/2026-04-16T20-38-25Z-sandbox-to-prod.json`
 
 ### Types
-`segment`, `schema` (fields + mappings), `flow`, `job`, `connection`, `datamodel` (Cloud Connect data models, v2 only), `auth`, `template` (webhook templates), `settings` (account-level config: `account.setting`, `account.idconfig`, `account.rank` as a bundle), plus the individual settings types `setting` (single key from `account.setting`), `idconfig`, `rank`. Plural forms are accepted (`segments`, `flows`, `templates`, etc.). `all` works with any type (`sync all flows ...`).
+`segment`, `schema` (fields + mappings), `flow`, `job`, `connection`, `datamodel` (Cloud Connect data models, v2 only), `reftable` (Cloud Connect reference tables; a template's tables come with it), `auth`, `template` (webhook templates), `settings` (account-level config: `account.setting`, `account.idconfig`, `account.rank` as a bundle), plus the individual settings types `setting` (single key from `account.setting`), `idconfig`, `rank`. Plural forms are accepted (`segments`, `flows`, `templates`, etc.). `all` works with any type (`sync all flows ...`).
 
 Users, roles, and API tokens are not sync types; manage them per account with [users.md](users.md) and [tokens.md](tokens.md).
 
@@ -81,4 +82,4 @@ Sync composes knowledge from these; hand off to them for single-account work:
 - the `lytics-audiences` skill -- segment create/update conventions.
 - the `lytics-schema` skill -- schema patches, direct publish, idconfig/rank endpoints.
 - the `lytics-flows` skill -- flow payloads.
-- the `lytics-integrations` skill -- jobs, connections, data models, auth; starting a synced job (created with `run_job=false`); webhook template body handling and Probing Notes.
+- the `lytics-integrations` skill -- jobs, connections, data models, reference tables, auth; starting a synced job (created with `run_job=false`); webhook template body handling and Probing Notes.

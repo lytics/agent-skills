@@ -1,6 +1,6 @@
 # Per-Type Writes
 
-How each object type is written to the destination: segments, schema, flows, jobs, connections, data models, templates, auth. Read before executing Step 7 for that type.
+How each object type is written to the destination: segments, schema, flows, jobs, connections, data models, reference tables, templates, auth. Read before executing Step 7 for that type.
 
 ## Per-Type Writes
 
@@ -83,12 +83,22 @@ Only v2 data models (`is_v2: true`) are synced; a legacy data model in the sourc
 7. Read-after-write: GET, normalize ([normalization.md](normalization.md)), diff.
 8. Creating the data model publishes its own schema fields in the destination: `cc_<slug>_<column>` for each activated field and the membership field `cc_<slug>`, all with `managed_by: "Cloud Connect"`. They belong to the data model, so schema sync never writes them ([Schema Fields and Mappings](#schema-fields-and-mappings)).
 
+### Reference Tables
+A reference table writes after its connection and before every template that declares it ([dependencies.md](dependencies.md)). Its rows are not copied: the destination fills the table by running the query itself.
+
+1. Resolve `connection_id` through the connection map. A connection missing from the destination is a blocker, and so is every template that declares the table.
+2. Build the body from the source: `name`, `slug`, `description`, `sql`, `lookup_key`, `columns`, `schedule`, the remapped `connection_id`, and `sql_dialect` when the source has one.
+3. `sql` is copied verbatim and runs against the destination's connection. If the two accounts' connections read different projects, datasets or schemas, the table names in it may need changing: put a **"review SQL"** note on the op line.
+4. Create: `dst POST /v2/reftable` with the source's `sync_enabled`. A sync only reads the warehouse into the table and touches no profiles, and a destination template that declares the table reads nothing until it has synced. With `sync_enabled: true` the first sync starts right away; say so in the plan. A source table with sync off has no rows in the destination until someone runs a sync (the `lytics-integrations` skill, `reference-tables.md`).
+5. Update: `dst PUT /v2/reftable/{id}` with every field from step 2 except `slug`, sending `description` and `columns` even when empty and `schedule` complete (it replaces all four keys). Leave `sync_enabled` out so the destination keeps its own. A changed query, key or column set takes effect at the destination's next sync; say so in the plan rather than starting one.
+6. Read-after-write: GET, normalize ([normalization.md](normalization.md)), diff.
+
 ### Templates
 Templates (the `lytics-integrations` skill) are referenced by jobs via `config.template_id`. Templates therefore sync **before** any dependent job; the topological sort enforces this naturally via the dep edge added in Step 3 ([dependencies.md](dependencies.md)).
 
 1. **Resolve destination by `(name, type)`** (`GET /v2/template`, filter). List and `GET /v2/template/{id}` return metadata only: `name`, `description`, `type`, `target`, `field_filter`, `desired_format`, `reference_tables`.
 2. **Read the source body** from `GET /v2/template/{id}/definition` (a string in `.data`), on both sides.
-3. **Compare metadata and body.** `target`, `field_filter`, `desired_format` and `reference_tables` are part of the template; a difference in any of them is an update. Every reference-table slug in `reference_tables` must exist in the destination (`GET /v2/reftable`), else block: the write returns 400 `Reference table "<slug>" does not exist.`
+3. **Compare metadata and body.** `target`, `field_filter`, `desired_format` and `reference_tables` are part of the template; a difference in any of them is an update. Each slug in `reference_tables` is a dependency node written before the template ([Reference Tables](#reference-tables)). If one is blocked, block the template too: the write would return 400 `Reference table "<slug>" does not exist.`
 4. **Normalize source body on both sides** before diff:
    - Strip trailing whitespace per line
    - Normalize line endings to `\n`

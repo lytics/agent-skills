@@ -41,7 +41,7 @@ curl -sS -X POST \
 - Metadata (`name`, `type`, `description`, optional `desired_format` and `reference_tables`) goes in the **query string**; the template source goes in the **body** as raw text (`text/plain` works for `js1` and `jsonnet`).
 - `type` enum: `js1`, `jsonnet`, `handlebars`. The API reference omits `js1`, but production accepts it.
 - `desired_format` (optional) is a JSON sample of the destination's expected payload, URL-encoded, stored with the template. `/test` does not use it.
-- `reference_tables=<slug>,<slug>` (at most 5) lets the template read those reference tables (see Template language). An unknown slug returns 400 `Reference table "<slug>" does not exist.`
+- `reference_tables=<slug>,<slug>` (at most 5) lets the template read those reference tables (see Template language). An unknown slug returns 400 `Reference table "<slug>" does not exist.` Only templates with an empty (payload) or `enrich` target can declare tables. To create a table or check its rows, see [reference-tables.md](reference-tables.md).
 - Update is the same request with `-X PUT` to `/v2/template/{id}?...`. Omitted query params and an empty body keep the stored values; an empty `reference_tables=` clears the list. `POST` on that route returns `405 Method Not Allowed` (`Allow: GET, OPTIONS, DELETE, PUT, HEAD`). Don't "correct" it back to POST.
 
 ### Test

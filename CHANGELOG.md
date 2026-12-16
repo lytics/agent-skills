@@ -4,6 +4,31 @@ All notable changes to this skills repo are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-16
+
+Checked against the Lytics API as deployed on 2026-12-16. None of it has
+been run against a live account yet.
+
+### Added
+
+- **Cloud Connect reference tables** (`lytics-integrations`, new
+  `reference-tables` mode): list, create, update, sync, delete, look up a
+  key, browse rows, and see which templates use a table. Covers checking a
+  query's size with the connection `count` endpoint before creating, the
+  100,000-row / 64 MB / 64 KB-a-row limits, how a sync keeps one row per
+  key and leaves the last good rows in place when it fails, `schedule`
+  replacing all four keys on update, and the refusal to delete a table a
+  template declares.
+- **`reftable` sync type** (`lytics-account`): copies reference tables by
+  `slug` and remaps `connection_id`. A synced template now brings the tables
+  it declares along, written before it, where the run used to stop on a
+  blocker.
+
+### Changed
+
+- **Connections**: delete is refused while a data model or reference table
+  uses the connection; the mode now says so.
+
 ## [0.6.0] - 2026-12-16
 
 Checked against the Lytics API as deployed on 2026-12-16. None of it has
