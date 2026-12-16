@@ -15,11 +15,11 @@ Strip these fields per type before comparing. They are either server-metadata (t
 | Segment | `id`, `aid`, `account_id`, `author_id`, `created`, `updated`, `ast`, `fields`, `field_changes_fields`, `includes`, `datemath_calc`, `forward_datemath`, `invalid`, `invalid_reason`, `deleted` | `groups` (see Groups Policy), `public_name` (server-generated from slug when `is_public`) |
 | Schema field | `created`, `modified`, `edit_status`, `managed_by`, `assertions` | -- |
 | Schema mapping | `id`, `created`, `modified`, `edit_status`, `managed_by` | -- |
-| Flow | `id`, `aid`, `account_id`, `author_id`, `created`, `updated`, `version`, `last_version_id`, `state` | -- |
+| Flow | `id`, `flow_id`, `aid`, `version`, `created`, `modified`, `state`, `state_modified_at`; per node `validation_state`, `work_id`, `work_config` | -- (diff export-step jobs separately: `/v2/flow/ui/{flow_id}_{version}/step/{sequence_id}/work` on both sides, `config` after remapping) |
 | Job | `id`, `aid`, `account_id`, `author_id`, `created`, `updated`, `state`, `work_state`, `last_run` | `auth_ids` (remap + strip for compare; see [Cross-Reference Remapping](dependencies.md#cross-reference-remapping)) |
 | Connection | `id`, `aid`, `account_id`, `author_id`, `updated_by_user_id`, `created`, `updated` | `auth_ids` (remap + strip) |
 | Auth | `id`, `account_id`, `user_id`, `provider_id`, `created`, `updated`, `last_accessed_at`, `status`, `unhealthy` | -- |
-| Template | `id`, `aid`, `account_id`, `author_id`, `created`, `updated` | -- |
+| Template | `id`, `author_id`, `created`, `updated` | -- |
 | Account setting | `field` (type/label/description metadata, not user value), `subject`, `category`, `sub_category`, `can_be_assigned` -- all server-derived descriptors. Only `value` is user-owned. | -- |
 | Account idconfig | `created`, `modified`, `edit_status` | account-scoped IDs if present |
 | Account rank | `created`, `modified`, `edit_status` | -- |
@@ -93,7 +93,7 @@ Trusting the write response is not enough. Servers can set defaults, auto-genera
 
 After every successful write, immediately:
 
-1. **GET the written object** from the destination using the returned `id`.
+1. **GET the written object** from the destination using the returned `id`. For schema fields, mappings, idconfig and rank, GET with `?version_id=<id>` from the apply or publish response; without it the read shows the draft.
 2. **Normalize** both the expected payload and the returned object (Normalization Rules), using the server-assigned field registry and trace-line stripping.
 3. **Diff** them. For each field where the server's value differs from what was sent:
    - If the field is in that type's "Strip when present" column (e.g., `public_name` auto-generated from slug), treat it as expected server behavior and record it in the manifest as `server_normalized` (not `server_drift`).

@@ -120,6 +120,6 @@ Empty after filtering: drop the most restrictive filter or loosen a threshold.
 ## Step 6: Create or update
 
 - New audience: continue in `build.md` from the confirmation gate (Step 6).
-- Existing segment: `PUT /v2/segment/:id` following the update rules in `manage.md` (keep `FROM` and `ALIAS`; confirm the returned id matches).
+- Existing segment: `PUT /v2/segment/:id` following the update rules in `manage.md` (keep its `ALIAS` and table).
 
 Afterwards, offer a snapshot (`snapshot.md`) to confirm the composition looks right.

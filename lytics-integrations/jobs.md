@@ -13,7 +13,7 @@ curl -sS -w '\n%{http_code}\n' -G "${LYTICS_API_URL:-https://api.lytics.io}/v2/j
 
 | Query parameter | Default | Description |
 |---|---|---|
-| `workflow` | - | Filter by workflow slug |
+| `workflow` | - | Filter by workflow, in kebab case (`webhook-triggers`); the snake slug the responses carry returns 404 |
 | `auth_ids` | - | Filter by auth ids |
 | `show_completed` | false | Include completed jobs |
 | `show_hidden` | false | Include hidden jobs |
@@ -22,7 +22,7 @@ curl -sS -w '\n%{http_code}\n' -G "${LYTICS_API_URL:-https://api.lytics.io}/v2/j
 
 Status values the API returns: `running`, `sleeping`, `paused`, `pausing`, `initializing`, `failed`, `completed`, `deleted`, `deleting`, `unknown`, and `fault-N` (N = error count; also used for a job sleeping in error backoff). Match faults by the `fault` prefix -- the API never returns `runnable`, `fault` or `killed`.
 
-Get one job: `GET /v2/job/{job_id}` or `GET /v2/job/{workflow}/{job_id}`. Not found (404): check the id and list jobs.
+Get one job: `GET /v2/job/{job_id}`, or `GET /v2/job/{workflow}/{job_id}` with the workflow in kebab case. Not found (404): check the id and list jobs.
 
 ## Create
 
@@ -43,26 +43,23 @@ Job payload:
 {
   "name": "My Export Job",
   "description": "Export high-value users to Facebook",
-  "workflow": "facebook_custom_audiences",
+  "workflow": "facebook_audience_populate",
   "config": {
     "segment_id": "segment_id_here",
     "...": "workflow-specific configuration"
   },
   "auth_ids": ["auth_provider_id"],
-  "tag": "optional-client-tag",
-  "hidden": false,
-  "verbose_logging": false,
   "quiet_time_of_day": "02:00",
   "quiet_timezone": "America/Los_Angeles",
   "quiet_period": 4
 }
 ```
 
-Invalid workflow: list available workflows. Auth missing: create the auth provider first (`connections.md`).
+`GET /api/workflow` lists the workflows: `slug`, `provider_id`, and `config_routes` (the config keys each takes). `/v2/job` drops, without an error, any config key it does not know for the workflow; compare the returned `config` with what you sent and report missing keys. Invalid workflow: list available workflows. Auth missing: create the auth provider first (`connections.md`).
 
 ## Update
 
-An update is not a merge. `description`, the quiet-window fields, `expires_at`, `meta`, `hidden` and `verbose_logging` are reset whenever the body omits them, and a sent `config` replaces the stored one wholesale. GET the job, change only what the user asked for, and PUT the whole object back; show the before/after diff in the confirmation gate.
+An update is not a merge. `description`, the quiet-window fields and `expires_at` are reset whenever the body omits them, and a sent `config` replaces the stored one wholesale. Today an update also resets `hidden` and `verbose_logging` to false and clears `meta`, whatever the body says; say so in the confirmation gate. GET the job, change only what the user asked for, and PUT the whole object back; show the before/after diff in the gate. After the PUT, compare the returned `config` with what you sent and report any key that was dropped.
 
 ```bash
 curl -sS "${LYTICS_API_URL:-https://api.lytics.io}/v2/job/${JOB_ID}" \
@@ -91,10 +88,10 @@ All are `POST` with no body:
 | Request | Scope |
 |---|---|
 | `GET /v2/job/logs` | All account job logs, last 24 hours, excludes killed jobs |
-| `GET /v2/job/{job_id}/logs` | One job, since creation |
-| `GET /v2/job/{workflow}/{job_id}/logs` | Same, by workflow + id |
+| `GET /v2/job/{job_id}/logs` | One job, newest 50 entries (`limit` up to 500) |
+| `GET /v2/job/{workflow}/{job_id}/logs` | Same, by kebab-case workflow + id |
 
-Add `include_errors=true` for additional error details beyond the default entries -- always use it when debugging a failure.
+Add `include_errors=true` for additional error details beyond the default entries -- always use it when debugging a failure. One-job logs are paged: while `_meta.has_more` is true, fetch the next older page with `before=<_meta.next_before>`. `level=error` (comma list of `info`, `warn`, `error`) filters by level.
 
 The response is an array of JobLog entries sorted by timestamp:
 

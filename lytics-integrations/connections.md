@@ -31,15 +31,26 @@ Connection test or scan failure: check the auth credentials and network access t
 | List | `GET /v2/auth` |
 | Get by id | `GET /v2/auth/{auth_id}` |
 | Get by type and id | `GET /v2/auth/{type}/{auth_id}` |
-| Create | `POST /v2/auth/{type}` with the credentials |
-| Update | `PUT /v2/auth/{type}/{auth_id}` with the updated credentials |
+| Create | `POST /v2/auth/{v2_type}` with the body below |
+| Update | `PUT /v2/auth/{v2_type}/{auth_id}` with the same body shape |
 | Delete | `DELETE /v2/auth/{auth_id}` |
 
-Send credential bodies from a file (`--data-binary @auth.json`, see `references/api.md`) so secrets don't land in shell history or the transcript. OAuth auth cannot be created from the CLI: the user authorizes in the Lytics UI (Settings > Integrations > [Platform]) and you pick up the new id from `GET /v2/auth`. Expired auth: suggest re-creating (or, for OAuth, re-authorizing) it.
+`{v2_type}` is the auth type's `v2_type` from `GET /v2/provider` (`auths[]`), e.g. `header-param-auth`; the snake-case `name` returns 404 `could not find auth type`. Body:
+
+```json
+{
+  "type": "<auths[].name, e.g. header_param_auth>",
+  "label": "Qualtrics token",
+  "provider_slug": "<provider slug, e.g. webhook>",
+  "config": {"<field from auths[].config[].name>": "<value>"}
+}
+```
+
+Without `provider_slug` (or `provider_id`) the create fails with 400 `That provider id was not found`. Send credential bodies from a file (`--data-binary @auth.json`, see `references/api.md`) so secrets don't land in shell history or the transcript. OAuth auth cannot be created from the CLI: the user authorizes in the Lytics UI (Settings > Integrations > [Platform]) and you pick up the new id from `GET /v2/auth`. Expired auth: suggest re-creating (or, for OAuth, re-authorizing) it.
 
 ## Providers
 
-`GET /v2/provider` lists the available integration types; `is_connected: true` means auth already exists for that provider. Provider not found: list the available providers.
+`GET /v2/provider` lists the available integration types; `connected: true` means auth already exists for that provider. Each provider's `auths[]` lists its auth types (`name`, `v2_type`, `config` fields). `GET /api/workflow` lists the workflows; match `provider_id` to the provider's `id`. Provider not found: list the available providers.
 
 ## Discovery flow for a new data-source integration
 

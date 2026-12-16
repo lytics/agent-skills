@@ -30,7 +30,7 @@ Confirm values exist with field suggestions. **`q` is required**, and URL-encode
 curl -sS -G "${LYTICS_API_URL:-https://api.lytics.io}/api/schema/user/fieldsuggest/${FIELD}" \
   --data-urlencode "q=${QUERY}" -H "Authorization: ${LYTICS_API_TOKEN}"
 ```
-e.g. `/api/schema/user/fieldsuggest/country?q=US`.
+e.g. `/api/schema/user/fieldsuggest/country?q=US`. Skip this for private fields (`is_pii: true` in the field list): unless the token may read private data they return 403 `Reading values of a private field requires entity readprivate access`. On that 403, match on the field's name and type instead; it does not mean the field has no values.
 
 Ambiguity: when several candidates are equally strong, compare their sample values and pick the best match from context. Ask the user only on a genuine tie or when a field's purpose is unclear.
 
@@ -50,6 +50,8 @@ Map each condition by field type (full matrix: `references/field-types.md`; gram
 | `date` | after N days ago | `field > "now-Nd"` |
 | `date` | before N days ago | `field < "now-Nd"` |
 | `date` | within last N hours | `field > "now-Nh"` |
+| `date` | anniversary today (birthday, renewal) | `recurring(field, "yearly")`; see `references/filterql-grammar.md` |
+| two `date` or two number fields | one later / larger than the other | `field_a > field_b` (range operators only; `=`/`!=` between fields is rejected) |
 | `[]string` (set) | has "X" | `field INTERSECTS ("X")` |
 | `[]string` (set) | doesn't have "X" | `field NOT INTERSECTS ("X")` or `NOT field INTERSECTS ("X")` |
 | any | has any value / is empty | `EXISTS field` / `NOT EXISTS field` |
@@ -129,6 +131,6 @@ Then offer a snapshot (`snapshot.md`) with the new id.
 
 1. `GET /v2/segment/${ID}?inline=true`.
 2. Show the current FilterQL beside the proposed one.
-3. `PUT /v2/segment/${ID}` following the update rules in `manage.md`: keep the segment's `FROM <table>` and `ALIAS <slug>`, and check the response `.data.id` equals `${ID}`, otherwise a new segment was created.
+3. `PUT /v2/segment/${ID}` following the update rules in `manage.md`: keep the segment's `ALIAS <slug>`, and don't change its table.
 
 No matching fields at all: say so clearly and ask the user to describe the data differently.

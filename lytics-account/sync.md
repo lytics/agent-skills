@@ -60,7 +60,7 @@ Users, roles, and API tokens are not sync types; manage them per account with [u
 4. **Resolve destination state** by natural key after normalizing both sides; classify `create` / `update` / `skip` / `conflict` / `drift-readonly` / `excluded` -- [dependencies.md](dependencies.md#step-4-resolve-destination-state-per-object), [normalization.md](normalization.md).
 5. **Render plan** (stop here under `--dry-run`) -- [workflow.md](workflow.md#step-5-render-plan).
 6. **Confirmation gate**, plus bulk and `idconfig` retype gates -- [workflow.md](workflow.md#step-6-confirmation-gate), [safety.md](safety.md#safety-layers).
-7. **Execute in topological order**: remap, trace, per-type write, read-after-write -- [workflow.md](workflow.md#step-7-execute-in-topological-order), [writes.md](writes.md), [sync-settings.md](sync-settings.md) (settings run first).
+7. **Execute in topological order**: remap, trace, per-type write, read-after-write -- [workflow.md](workflow.md#step-7-execute-in-topological-order), [writes.md](writes.md), [sync-settings.md](sync-settings.md) (flat settings run first; idconfig and rank go with the schema phase).
 8. **Write manifest** to `~/.lytics/sync/<ISO8601>-<src>-to-<dst>.json` -- [workflow.md](workflow.md#step-8-write-manifest).
 
 ## Topic files

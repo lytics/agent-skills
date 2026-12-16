@@ -1,6 +1,6 @@
 # Lytics CDP Agent Skills
 
-Agent skills for interacting with the [Lytics](https://www.lytics.com) Customer Data Platform. Compatible with [skills.sh](https://skills.sh).
+Agent skills for interacting with the [Lytics](https://www.contentstack.com/platforms/real-time-cdp) Customer Data Platform. Compatible with [skills.sh](https://skills.sh).
 
 ## Installation
 
@@ -18,7 +18,15 @@ Each skill is self-contained: the shared files it relies on (auth, confirmation 
 
 ### Upgrading from 0.3.x or earlier
 
-0.4.0 merged 24 skills into 8 and renamed them all with a `lytics-` prefix. Installing the new ones does not remove the old ones, and two generations side by side will compete for the same requests, so remove the old names first:
+0.4.0 merged 24 skills into 8 and renamed them all with a `lytics-` prefix. Installing the new ones does not remove the old ones, and two generations side by side will compete for the same requests.
+
+For a project install, one command removes the old names and installs the new ones (needs `skills` 1.10 or later):
+
+```bash
+npx skills@latest update --source lytics/agent-skills --prune --discover -p -y
+```
+
+`--prune` removes project skills only. For a global install, or if any old name is still listed afterwards, remove them by hand and add the new ones:
 
 ```bash
 npx skills remove audience-builder audience-advisor audience-snapshot segment-manager filterql-builder \
@@ -40,7 +48,7 @@ The top-level [`references/`](references/) folder is the only copy to edit. Skil
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `LYTICS_API_TOKEN` | Yes | Lytics API token for authentication ([create one](https://docs.lytics.com/docs/access-tokens)) |
+| `LYTICS_API_TOKEN` | Yes | Lytics API token for authentication ([create one](https://www.contentstack.com/docs/lytics/access-tokens)) |
 | `LYTICS_API_URL` | No | Custom API base URL (defaults to Lytics production API) |
 
 See [`references/auth.md`](references/auth.md) for the full authentication contract, including multi-account, SaaS, and multi-agent deployment contexts.

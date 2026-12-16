@@ -54,19 +54,35 @@ Do **not** treat an old `updated` timestamp as a stuck job: `updated` is when th
 
 For deeper coverage analysis, `GET /api/schema/user/fieldinfo`: check field presence/absence ratios, and flag fields with very low coverage that appear in segment FilterQL.
 
-## Check 4: Event quota
+## Check 4: Usage
 
-`GET /v2/control/eventquota/thresholds`. Report current usage against the thresholds (50%, 75%, 100%, 125%).
+`GET /v2/control/eventquota/thresholds` only lists the quota alert levels (50, 75, 100, 125%); it carries no usage. Read usage instead:
+
+- `GET /api/metric/credits`: on a credit-based account, `credits_used` and `credits_available` for the current cycle (`cycle_start`, `cycle_end`). Report `credits_used / credits_available` as a percentage. Other accounts get 404 `account does not use credits`.
+- Otherwise report event volume, without a percentage: `GET /v2/metric?dimension=acct_quotas&dimension_id=eventingress&dimension_type=size&aggregation=sum&range=30d&include_sum_of_buckets=true` (streamed events; total in `.data[0].sum`), and the same with `dimension_id=bulkevent` (bulk imports).
 
 ## Optional: metrics deep dive
 
-When the user wants trends or deeper analysis:
+When the user wants trends or deeper analysis. Every `/v2/metric` request needs `dimension`, `dimension_id`, `dimension_type` and `aggregation`, plus either `range` (a duration such as `24h` or `7d`, not `now-24h`) or `start_date` and `end_date`; otherwise it is a 400 `Your request contained the following validation problems: ...`.
 
-- `GET /v2/metric?dimension=stream&range=now-24h` -- stream throughput over the last 24h
-- `GET /v2/metric?dimension=works&range=now-24h` -- job execution metrics
-- `GET /v2/metric?dimension=segment&range=now-24h` -- segment size trends
+```bash
+curl -sS -w '\n%{http_code}\n' -G "${LYTICS_API_URL:-https://api.lytics.io}/v2/metric" \
+  --data-urlencode "dimension=stream" --data-urlencode "dimension_id=${STREAM_NAME}" \
+  --data-urlencode "dimension_type=size" --data-urlencode "aggregation=sum" \
+  --data-urlencode "range=7d" --data-urlencode "interval=1d" \
+  -H "Authorization: ${LYTICS_API_TOKEN}"
+```
 
-Present as trends: "Stream throughput is down 40% vs yesterday", "Segment sizes are stable."
+| Trend | `dimension` | `dimension_id` | `dimension_type` | `aggregation` |
+|---|---|---|---|---|
+| Stream volume | `stream` | stream name | `size` | `sum` |
+| Segment size | `segment` | segment id | `size` | `max` |
+| Job activity | `works` | job id | `added`, `removed`, `omitted` or `apirequests` | `sum` |
+
+- `interval` sets the bucket size (default `2h`). `d`, `w` and `M` buckets are calendar days, weeks and months, counted in `time_zone` (an IANA name such as `America/New_York`) when given.
+- Each bucket is in `.data[0].values[]` as `{"ts": ..., "value": ...}`.
+
+Present as trends: "Stream volume is down 40% vs yesterday", "Segment sizes are stable."
 
 ## Report
 
@@ -90,8 +106,8 @@ Present as trends: "Stream throughput is down 40% vs yesterday", "Segment sizes 
   Low coverage: 'field' at X%
   Stale: 'field' last_seen N days ago
 
-### Event Quota
-  Current usage: X% of monthly quota
+### Usage
+  Credits: X% of this cycle's credits used (or: N events in the last 30 days)
 
 ### Recommendations
 1. Specific actionable recommendation
@@ -100,9 +116,9 @@ Present as trends: "Stream throughput is down 40% vs yesterday", "Segment sizes 
 
 | Overall | Criteria |
 |---|---|
-| HEALTHY | All streams active, all jobs running, no faults, quota < 75% |
-| NEEDS ATTENTION | Any: stale streams, paused jobs, low-coverage fields, quota 75-100% |
-| UNHEALTHY | Any: faulted/failed jobs, dead streams, quota > 100% |
+| HEALTHY | All streams active, all jobs running, no faults, credits < 75% used |
+| NEEDS ATTENTION | Any: stale streams, paused jobs, low-coverage fields, credits 75-100% used |
+| UNHEALTHY | Any: faulted/failed jobs, dead streams, credits > 100% used |
 
 ## Recommendations
 
@@ -112,7 +128,7 @@ Make each one specific and actionable:
 - Dead stream -> "Stream 'name' hasn't received data in N days. Check the source integration."
 - Zero-event stream -> "Stream 'name' is configured but has never received data. Verify the integration is set up correctly."
 - Low identity fields -> "Only N identity fields configured. Consider marking additional fields as identifiers for better profile resolution."
-- Quota approaching -> "Event quota at X%. Consider reviewing high-volume streams or upgrading your plan."
+- Credits running out -> "X% of this cycle's credits used. Consider reviewing high-volume streams or upgrading your plan."
 - Stale field -> "Field 'name' hasn't been seen in N days (`last_seen`). Check if the source integration is still active."
 
 ## When a check fails or comes back empty

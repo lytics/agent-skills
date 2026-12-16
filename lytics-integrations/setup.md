@@ -5,11 +5,11 @@ Use to create a complete integration end-to-end -- auth, connection, job -- for 
 ## Steps
 
 1. **Identify the integration**: platform, direction (import/export), data type (audiences, events, profiles, conversions). Optional inputs: credentials, segment to export, schedule.
-2. **Find the provider**: `GET /v2/provider`.
+2. **Find the provider and workflow**: `GET /v2/provider`, then `GET /api/workflow` for the workflows whose `provider_id` is the provider's `id` (each has its `slug` and `config_routes`, the config keys it takes).
 3. **Check existing auth**: `GET /v2/auth`; reuse valid auth for the target platform.
 4. **Create auth if needed** (`connections.md`). Tell the user which credentials their platform needs and where to find them; OAuth goes through the Lytics UI. Invalid auth: suggest re-creating it.
 5. **Create or select a connection** (`connections.md`): `GET /v2/connection`; reuse a suitable one, otherwise create it.
-6. **Configure the job** (`jobs.md`): workflow matching the integration type, platform-specific `config`, `auth_ids` linking the credentials, `segment_id` for exports. Workflow not found: list the provider's workflows. Segment not found: hand off to the `lytics-audiences` skill to create it first.
+6. **Configure the job** (`jobs.md`): workflow matching the integration type, platform-specific `config`, `auth_ids` linking the credentials, `segment_id` for exports. Workflow not found: list the provider's workflows (`GET /api/workflow`). Segment not found: hand off to the `lytics-audiences` skill to create it first.
 7. **Confirmation gate** for the whole setup:
    - auth provider details (type, never credential values)
    - connection configuration
@@ -20,16 +20,16 @@ Use to create a complete integration end-to-end -- auth, connection, job -- for 
    Example job payload:
    ```json
    {
-     "name": "Export High Value to Facebook",
-     "workflow": "facebook_custom_audiences",
+     "name": "Export High Value to Meta",
+     "workflow": "facebook_audience_populate",
      "config": {
        "segment_id": "abc123",
-       "field_mappings": { ... }
+       "...": "other keys from the workflow's config_routes"
      },
      "auth_ids": ["auth_456"]
    }
    ```
-8. **Execute on approval, in dependency order**: auth (if new) -> connection (if new) -> job. Report each created resource's id.
+8. **Execute on approval, in dependency order**: auth (if new) -> connection (if new) -> job. Report each created resource's id, and any `config` key missing from the created job's returned `config` (`/v2/job` drops config keys it does not know for that workflow, without an error).
 9. **Verify**: `GET /v2/job/{id}` and `GET /v2/job/{id}/logs?include_errors=true`. Report the initial status (e.g. `running`; see the status list in `jobs.md`) and suggest checking back in a few minutes for the first sync results.
 
 ## Common patterns

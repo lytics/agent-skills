@@ -1,12 +1,12 @@
 ---
 name: lytics-data-health
-description: "Lytics CDP: check whether data is flowing correctly and inspect incoming data streams. Produces a single-command data health report across streams, jobs, schema, and event quota (with optional metrics trends), and lists streams, shows stream stats and fields, and browses recent stream events. Use when the user wants to check data health, view system status, get an overview of stream, job, or schema health, check event quota, asks \"is my data flowing?\" or \"is my integration working?\", wants to list streams, view stream statistics, browse recent stream events, see what incoming data looks like, or find out why profiles aren't updating."
+description: "Lytics CDP: check whether data is flowing correctly and inspect incoming data streams. Produces a single-command data health report across streams, jobs, schema, and usage (credits or event volume, with optional metrics trends), and lists streams, shows stream stats and fields, and browses recent stream events. Use when the user wants to check data health, view system status, get an overview of stream, job, or schema health, check event quota or credit usage, asks \"is my data flowing?\" or \"is my integration working?\", wants to list streams, view stream statistics, browse recent stream events, see what incoming data looks like, or find out why profiles aren't updating."
 license: MIT
 ---
 
 # Lytics Data Health
 
-Answers "is my data flowing correctly?" Two read-only modes: a unified health report across streams, jobs, schema, and event quota, and a stream inspector for listing streams, their stats, and recent events. Nothing here writes to the account.
+Answers "is my data flowing correctly?" Two read-only modes: a unified health report across streams, jobs, schema, and usage, and a stream inspector for listing streams, their stats, and recent events. Nothing here writes to the account.
 
 ## Before you start
 
@@ -19,6 +19,8 @@ Answers "is my data flowing correctly?" Two read-only modes: a unified health re
 - **An old job `updated` is not a stuck job.** `updated` is when the job's *config* was last edited; every healthy long-running job looks stale by it. Judge progress by the timestamp of the job's most recent log event (`GET /v2/job/{id}/logs`). Never recommend bouncing a job on staleness alone.
 - **Job status values are** `running`, `initializing`, `sleeping`, `paused`, `pausing`, `fault-N` (prefix `fault`: erroring or backing off after N errors), `failed`, `completed`, `deleted`, `deleting`. A v2 kill is a delete, so killed jobs show as `deleted`/`deleting`.
 - **`GET /v2/job` hides only completed and killed (deleted) jobs by default** -- `failed` and `fault-N` jobs are already in it. Add `?show_completed=true` for completed ones, `?show_all=true` for killed ones.
+- **`GET /v2/control/eventquota/thresholds` has no usage in it**: it only lists the alert levels. Usage is in `health-check.md` Check 4.
+- **`/v2/metric` needs `dimension_id`, `dimension_type` and `aggregation`**, and `range` is a duration (`7d`), not `now-7d`.
 - **Field freshness is per-field `last_seen` on `GET /api/schema/_streams`**, not the schema field's `modified`, which is when its *definition* was last edited.
 - One failed check must not block the report: report the error for that dimension and continue with the others.
 
@@ -28,7 +30,7 @@ Read the mode file before acting in that mode.
 
 | Mode | When | File |
 |---|---|---|
-| health-check | "Is my data healthy?", system status, overview of streams/jobs/schema/quota, quota usage, trends | `health-check.md` |
+| health-check | "Is my data healthy?", system status, overview of streams/jobs/schema/usage, quota or credit usage, trends | `health-check.md` |
 | streams | List streams, stream stats or fields, browse recent events, "what does the data look like?", "is my integration sending data?" | `streams.md` |
 
 If the user asks about one area (streams, jobs, schema), focus on it in health-check but still show a summary of the others.

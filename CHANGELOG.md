@@ -4,6 +4,105 @@ All notable changes to this skills repo are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-15
+
+Checked against the Lytics API as deployed on 2026-12-15. None of it has
+been run against a live account yet.
+
+### Fixed
+
+Writes that did something other than what the user approved:
+
+- **Flow updates** rebuilt the node/edge payload. On a draft that deleted every
+  field the skill didn't know (a published step's job link, event waits,
+  `delay_until`); on a running flow parts of it were silently ignored; and
+  activating with only `{"state": "running"}` was a 400. Every change, state
+  included, now reads the flow's highest version, edits it in place and sends
+  the whole object back. The skill lists what a running or draining version
+  accepts and how to make a new version.
+- **Job updates** warn that an update currently resets `hidden`,
+  `verbose_logging` and `meta` whatever the body says, and report config keys
+  the server dropped without an error. Create no longer sends `tag`, `hidden`
+  or `verbose_logging`, which the API ignores.
+- **Account sync** never shipped idconfig or rank: they stayed in an
+  unpublished draft, and the read-back check read that draft. They now go into
+  the run's patch, or are published, and are checked at the published version.
+  Flow sync sends a complete object from the source's newest version without
+  its account id. Job and template sync remap multi-segment and template ids,
+  read template bodies from `/definition`, and carry target, field filter,
+  format and reference tables. Auth reads never return credentials, so auth
+  sync no longer claims to copy them.
+
+Calls that failed or returned something else:
+
+- **Integrations**: auth create takes the provider's kebab-case `v2_type`
+  (e.g. `header-param-auth`) and a body with `type`, `label`, `provider_slug`
+  and `config`. Workflows are listed with `GET /api/workflow` (there is no
+  `/v2/workflow`). The `?workflow=` filter and `GET /v2/job/{workflow}/{id}`
+  need kebab case. The Meta audience workflow is `facebook_audience_populate`;
+  `facebook_custom_audiences` doesn't exist. The provider flag is `connected`.
+- **Flows**: delete takes `flow_id`, not `id` (`<flow_id>_<version>` is a 404);
+  `_segments` and `_flow_stages` are rejected in step conditions; the vague
+  `/v2` flow errors are mapped to their causes.
+- **Audiences**: reevaluate sends FilterQL (`{"filter": ...}`), not a segment
+  id. The warning that a segment update can create a new segment is gone:
+  updates stay on the segment's table.
+- **Data health**: `/v2/metric` calls carry the required `dimension_id`,
+  `dimension_type` and `aggregation` and a duration `range`. The quota check
+  read a list of alert levels; it now reports credits used, or event volume.
+- **Profiles**: with a granular token, `/api/entity` reads need `v2_pii_view`
+  (`v2_user_profile_*` alone gets 403) and no granular role can call its
+  deletes, so the skill uses `/v2/identity` instead. `?explain=true` needs PII
+  read (400 otherwise). Fragments that never merged are no longer shown as
+  data sources. A "Not Found" from `/api/entity` gets one retry, since
+  soft-deleted, culled and incompletely read profiles return the same 200.
+- **Schema**: `fieldsuggest` returns 403 on private fields without PII access,
+  which is no longer read as "no values". The merge-op table is rebuilt from
+  the server's per-type list (`capped` is valid for no type). Patch writes can
+  save with 200 and a `configuration_error`; apply then fails with 400, not 422.
+- **Webhook templates**: the source is readable
+  (`GET /v2/template/{id}/definition`); `desired_format` is optional; a js1
+  template without a `template` function returns 200 with an error message,
+  not an empty 500. Single-job logs are paged.
+
+### Added
+
+- **Schema patches**, on by default for new accounts: delete or undo an item,
+  batch discard, copy mappings to another stream, rename a new field, and
+  migrate an account to patches.
+- **Custom roles**: list and holders, and a gated force-delete; create and edit
+  need a user session. Also token `alert_enabled`, and `agentos_tos_accepted`
+  as a high-risk setting.
+- **Flow waits**: `delay_until` (time of day or weekday), waiting for an event
+  (`delay_until_events`) with a timeout branch, and a read-only event-filter
+  test.
+- **FilterQL**: `recurring()` for birthdays and renewals, and field-to-field
+  range comparisons. String values must be double-quoted: `country = US` is
+  now rejected as a comparison between two fields.
+- **Webhooks**: linked auth (another provider's credentials, sent only to that
+  provider's hosts), `rate_limit`, `user_limit` with `user_limit_lifetime`,
+  templates that read reference tables or skip a user with
+  `ly_template_error`, server-built test profiles, and `sample_segments`.
+  Export debugging covers a job completed at its lifetime cap, a per-period
+  cap, and users a template omitted.
+- **Profiles**: "where did this field come from" uses
+  `/v2/identity/...?field_provenance=true`; `?hash_pii=true` returns PII the
+  token can read as SHA-256.
+
+### Changed
+
+- **Building a webhook template no longer writes drafts**: iterations run
+  unsaved through `POST /v2/template/test`, and the template is created once,
+  behind the gate.
+- **The settings list depends on the token's permissions**; sync checks that
+  both tokens can read every setting before comparing.
+- **`lytics-content`** names `v2_content_manage` as the role for custom topic
+  rules, page topic edits and re-classification (previously "under review").
+  They stay human hand-offs.
+- **README**: a one-command upgrade from 0.3.x
+  (`skills update --prune --discover`), and docs links point at
+  contentstack.com/docs/lytics.
+
 ## [0.4.0] - 2026-10-09
 
 ### Added
@@ -12,8 +111,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   invite users, change roles, remove users; list, create, rotate, and revoke
   API tokens; read and change single-account settings, with warnings for
   settings that can lock people out (IP allowlist, 2FA, password policy).
-  Checked against lio `develop` source; not yet exercised against a running
-  instance.
+  Checked against the Lytics API; not yet exercised against a live account.
 
 ### Changed (breaking: every skill name)
 
@@ -57,7 +155,7 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 Instructions that made a write do something other than what the user approved,
-each checked against lio `develop` source and exercised against a running lio:
+each checked against the Lytics API and exercised against a running instance:
 
 - **Multi-account calls hit the ambient account.** The `references/auth.md`
   env-prefix pattern expanded `${LYTICS_API_URL}` before the prefix applied, so
@@ -98,8 +196,8 @@ each checked against lio `develop` source and exercised against a running lio:
     it created (ledger), and never shrinks live audiences. Domain and path
     blocks (which delete content records), custom topic rules, page edits
     and re-classification are UI or human-handoff steps.
-  `api-notes.md` records where docs.lytics.com differs from `lio`. The
-  skill was verified against source and five blind test runs on a live
+  `api-notes.md` records where the public docs differ from the Lytics API.
+  The skill was verified against the API and five blind test runs on a live
   account.
 - **Router entry** in `lytics-agent/SKILL.md` for content and topic intents.
 

@@ -18,13 +18,14 @@ Everything between "I want to connect X" and a running job: picking the provider
 ## Gotchas
 
 - **Create starts the job.** `POST /v2/job` and `POST /v2/job/{workflow}` default `run_job` to `true`, so an export begins sending data the moment it is created. Say so in the gate; pass `?run_job=false` to create it without running.
-- **Job update is a full replace, not a merge.** Omitted `description`, quiet-window fields, `expires_at`, `meta`, `hidden`, `verbose_logging` are reset, and a sent `config` replaces the stored one wholesale. GET the job, edit only what was asked, PUT the whole object back.
+- **Job update is a full replace, not a merge.** Omitted `description`, quiet-window fields and `expires_at` are reset; today an update also resets `hidden`, `verbose_logging` and `meta` whatever the body says. A sent `config` replaces the stored one wholesale, and config keys `/v2/job` does not know for that workflow are dropped without an error. GET the job, edit only what was asked, PUT the whole object back, then compare the returned `config` with what you sent.
+- **Workflow and auth names have two spellings.** Responses use snake case (`webhook_triggers`, `header_param_auth`). The `?workflow=` filter and `GET /v2/job/{workflow}/{id}` need kebab case (`webhook-triggers`), and `POST /v2/auth/{type}` needs the provider's `auths[].v2_type` (e.g. `header-param-auth`); the snake form returns 404. List workflow slugs with `GET /api/workflow`.
 - **Kill is a delete.** `POST /v2/job/{id}/kill` soft-deletes the job; it drops out of the job list and there is no API to undelete it. Offer pause as the reversible alternative.
 - **Status values** are `running`, `sleeping`, `paused`, `pausing`, `initializing`, `failed`, `completed`, `deleted`, `deleting`, `unknown`, `fault-N`. Match faults by the `fault` prefix; the API never returns `runnable`, `fault` or `killed`.
 - **Killed jobs are hidden by default.** List them with `show_all=true` (or `show_deleted=true&show_completed=true`); `show_deleted` alone does not show them. `/v2/job/logs` (account-wide) also excludes killed jobs.
 - **`sleep_until` is only on the list.** `GET /v2/job/{id}` omits it; use `GET /v2/job?show_state=true`. With `drop_events_during_quiet_window: true`, quiet-time events are dropped, not queued.
-- **Webhook templates:** update is `PUT /v2/template/{id}` (POST is 405); `desired_format` must be set or `/test` returns an empty 500; a template that threw still returns HTTP 200 with the error in `data`; the source is never readable back. js1 entry point is `function template(data)`.
-- **Webhook job config has no `headers` field** -- headers live on a `header_param_auth` auth provider referenced by `auth_ids[]`. Live names are `segment_ids`, `audience_events` (`""`/`enters_only`/`exits_only`), `do_not_retry` (array of ints), `withbackfill`.
+- **Webhook templates:** update is `PUT /v2/template/{id}` (POST is 405); a template that threw still returns HTTP 200 with the error in `data`; `GET /v2/template/{id}/definition` returns the source. js1 entry point is `function template(data)`.
+- **Webhook job config has no `headers` field** -- headers live on the webhook auth referenced by `auth_ids[]` (`header_param_auth`, or `linked_auth` to send another provider's credentials). Live names are `segment_ids`, `audience_events` (`""`/`enters_only`/`exits_only`), `do_not_retry` (array of ints), `withbackfill`.
 
 ## Modes
 
