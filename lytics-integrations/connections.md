@@ -2,7 +2,7 @@
 
 Use to browse and manage connections (how Lytics talks to an external system), auth providers (credentials/tokens), and the list of available providers.
 
-Reads (list, get, schema, scan) run immediately; show connections as a table of id, name, type, status, last used. Create, update and delete go through the confirmation gate. Auth credentials are sensitive: never log or display full credential values.
+Reads (list, get, schema, scan) run immediately; show connections as a table of id, `label`, `provider_slug` and `connection_config_slug`. Create, update and delete go through the confirmation gate. Auth credentials are sensitive: never log or display full credential values.
 
 ## Connections
 
@@ -15,12 +15,28 @@ curl -sS -w '\n%{http_code}\n' "${LYTICS_API_URL:-https://api.lytics.io}/v2/conn
 |---|---|
 | List | `GET /v2/connection` |
 | Get | `GET /v2/connection/{connection_id}` |
-| Create | `POST /v2/connection` with the connection config |
-| Update | `PUT /v2/connection/{connection_id}` with the updated config |
+| Create | `POST /v2/connection` with the body below |
+| Update | `PUT /v2/connection/{connection_id}`: changes only `label`, `description` and `auth_ids`; `config` and everything else in the body is ignored |
 | Delete | `DELETE /v2/connection/{connection_id}` |
 | Scan (discover available data) | `POST /v2/connection/{connection_id}/scan` -- optional body `{"query": "SELECT * FROM table LIMIT 5", "primary_keys": ["user_id"]}` to sample rows |
 | List tables | `GET /v2/connection/{connection_id}/schema` |
 | Table columns | `GET /v2/connection/{connection_id}/schema/{table}` |
+| Connection types | `GET /v2/connectionconfig` or `GET /v2/connectionconfig/{id}`: each type's `slug`, `provider_slug`, `auth_names` (auth types it accepts), `config_routes` (its form fields) and `sql_dialect` |
+
+Create body:
+
+```json
+{
+  "label": "Analytics warehouse",
+  "description": "",
+  "provider_slug": "<the connection type's provider_slug>",
+  "connection_config_slug": "<slug from GET /v2/connectionconfig>",
+  "auth_ids": ["<auth id>"],
+  "config": {"project": "<project>", "dataset": "<dataset>"}
+}
+```
+
+`label`, `provider_slug` (or `provider_id`), `connection_config_slug` (or `connection_config_id`) and at least one `auth_ids` entry are required; a missing one is 400 naming it. `config` keeps only `project`, `dataset`, `database`, `connection_url`, `ssl_mode`, `bucket` and `file`, and drops any other key without an error; the type's `config_routes` says which it uses. Since an update can't change `config`, pointing at another project or dataset means a new connection, and a data model can't move to it either ([data-models.md](data-models.md#update)).
 
 Connection test or scan failure: check the auth credentials and network access to the external system.
 
@@ -59,3 +75,4 @@ Without `provider_slug` (or `provider_id`) the create fails with 400 `That provi
 3. Create a connection using that auth.
 4. Scan the connection to discover available data.
 5. Review the connection schema.
+6. For a warehouse, bring rows onto profiles with a data model ([data-models.md](data-models.md)).
