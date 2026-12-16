@@ -34,7 +34,8 @@ Every reference below must be **walked** (traversed as a dep edge). Whether it a
 | Data model | `connection_id` | Top-level | Yes -- verify the connection exists in dst by `(label, provider_slug)` | Yes -- via connection map |
 | Data model | `mappings[].target` | Each mapping's Lytics field | Yes -- verify it exists in dst's **published** schema and is not an identity field | No |
 | Data model | `joined_to.foreign_key` | The identity field rows join on | Yes -- verify it is a `by` field on `joined_to.foreign_table` in dst | No |
-| Template | `reference_tables[]` | Reference table slugs | Yes -- verify each exists in dst (`GET /v2/reftable`); if missing, block | No |
+| Template | `reference_tables[]` | Reference table slugs | Yes -- each table is a node, matched by `slug` and written before the template | No (slugs are account-stable) |
+| Reference table | `connection_id` | Top-level | Yes -- verify the connection exists in dst by `(label, provider_slug)` | Yes -- via connection map |
 | Account idconfig / rank | Field names | idconfig `field`, rank `fields[]` | Yes -- verify each field exists in dst, or is created earlier in the run | No |
 
 Topologically sort so deps precede dependents. Detect cycles and fail with a clear listing if found (cycles are rare in real accounts but possible if two segments `INCLUDE` each other).
@@ -56,6 +57,7 @@ For each node in the graph, look up the destination by natural key:
 | Job | `(name, workflow)` | `GET /v2/job?show_all=true` then filter, skipping `status: "deleted"` and jobs with `config.flow_progress` (flow step jobs) |
 | Connection | `(label, provider_slug)` | `GET /v2/connection` then filter. The user-facing name is stored as `label`, not `name` |
 | Data model | `slug` (unique per account) | `GET /v2/datamodel` then filter on `slug` |
+| Reference table | `slug` (unique per account) | `GET /v2/reftable` then filter on `slug` |
 | Auth | `(label, type)` | `GET /v2/auth` then filter. The user-facing name is stored as `label`, not `name` |
 | Template | `(name, type)` | `GET /v2/template` then filter. Two templates of the same name but different `type` could collide on `name` alone, so `type` is part of the key |
 | Account setting | `slug` (e.g., `onboarding_question_vertical`) | `GET /api/account/setting` then filter, or `GET /api/account/setting/{slug}` for a single key. Flat key/value on the account; no surrogate ID |
@@ -82,7 +84,7 @@ Keep an in-run `Map<(type, src_natural_key), dst_id>`. Populate as each node is 
 | Segment ids in `config` | job | Yes, via segment map ([writes.md](writes.md#jobs) lists the keys) |
 | `config.template_id`, `config.enrichment_template_id` | job | Yes, via template map (`(name, type)` lookup), when the id is a source account template; a Lytics-managed default copies as-is |
 | `auth_ids[]` | job, connection | Yes, via auth map (`(label, type)` lookup) |
-| `connection_id` | data model | Yes, via connection map (`(label, provider_slug)` lookup) |
+| `connection_id` | data model, reference table | Yes, via connection map (`(label, provider_slug)` lookup) |
 | `mapping.field` | schema mapping | No -- field names are stable |
 | `mapping.stream` | schema mapping | No -- stream names are stable; require dest stream to exist |
 | `mapping.expr` field identifiers | schema mapping | No -- field names are stable; but verify each referenced field exists in dst |

@@ -19,6 +19,7 @@ Strip these fields per type before comparing. They are either server-metadata (t
 | Job | `id`, `aid`, `account_id`, `author_id`, `created`, `updated`, `state`, `work_state`, `last_run` | `auth_ids` (remap + strip for compare; see [Cross-Reference Remapping](dependencies.md#cross-reference-remapping)) |
 | Connection | `id`, `aid`, `account_id`, `author_id`, `updated_by_user_id`, `created`, `updated` | `auth_ids` (remap + strip) |
 | Data model | `id`, `aid`, `account_id`, `author_id`, `created`, `updated`, `status`, `health`, `sync_errors`, `size`, `needs_backfill`, `work_id`, `deleted`, `anomaly_rule`; `config` (repeats the top-level settings); the legacy-only `table`, `primary_keys`, `contextual_data`, `schedule`, `is_draft` | `connection_id` (remap + strip). Compare `activated_fields` and `mappings` as sets, and treat a missing and an empty `run_schedule` key as equal |
+| Reference table | `id`, `author_id`, `created`, `updated`, `work_id`, `generation`, `health`, `row_count`, `used_by`, `last_sync`, `sync_enabled` (set on create only) | `connection_id` (remap + strip). Compare `columns` as a set of `{name, type}`, a missing and an empty `schedule` key as equal, and a missing and an empty `sql_dialect` as equal |
 | Auth | `id`, `account_id`, `user_id`, `provider_id`, `created`, `updated`, `last_accessed_at`, `status`, `unhealthy` | -- |
 | Template | `id`, `author_id`, `created`, `updated` | -- |
 | Account setting | `field` (type/label/description metadata, not user value), `subject`, `category`, `sub_category`, `can_be_assigned` -- all server-derived descriptors. Only `value` is user-owned. | -- |
@@ -38,6 +39,7 @@ Any field that may carry a traceability line must have it stripped before compar
 | Job | `description` |
 | Connection | `description`, `label` (do NOT strip from `label` -- it's the natural key; only append trace to `description`) |
 | Data model | `description` |
+| Reference table | `description` |
 | Auth | `description` (sensitive; may prefer `--no-trace` for auth) |
 | Template | (none -- template `description` is short and user-owned, and the source body is account-stable; no reliable place to embed a trace line. Manifest is the sole audit record. `--no-trace` is silently accepted.) |
 

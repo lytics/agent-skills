@@ -17,7 +17,7 @@ curl -sS -w '\n%{http_code}\n' "${LYTICS_API_URL:-https://api.lytics.io}/v2/conn
 | Get | `GET /v2/connection/{connection_id}` |
 | Create | `POST /v2/connection` with the body below |
 | Update | `PUT /v2/connection/{connection_id}`: changes only `label`, `description` and `auth_ids`; `config` and everything else in the body is ignored |
-| Delete | `DELETE /v2/connection/{connection_id}` |
+| Delete | `DELETE /v2/connection/{connection_id}`. Refused while a data model or reference table uses the connection (`Cannot delete connection that is in use by N Data Model(s).` / `... N Reference Table(s).`) |
 | Scan (discover available data) | `POST /v2/connection/{connection_id}/scan` -- optional body `{"query": "SELECT * FROM table LIMIT 5", "primary_keys": ["user_id"]}` to sample rows |
 | List tables | `GET /v2/connection/{connection_id}/schema` |
 | Table columns | `GET /v2/connection/{connection_id}/schema/{table}` |
@@ -75,4 +75,4 @@ Without `provider_slug` (or `provider_id`) the create fails with 400 `That provi
 3. Create a connection using that auth.
 4. Scan the connection to discover available data.
 5. Review the connection schema.
-6. For a warehouse, bring rows onto profiles with a data model ([data-models.md](data-models.md)).
+6. For a warehouse, bring rows onto profiles with a data model ([data-models.md](data-models.md)), or store a lookup table for webhook templates with a reference table ([reference-tables.md](reference-tables.md)).

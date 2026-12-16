@@ -61,7 +61,7 @@ Each skill covers one area and has modes; its `SKILL.md` says which file to read
 |-------|--------|-------|-------------------------|
 | `lytics-audiences` | Audience segments and FilterQL | build, advise, snapshot, manage | audience-builder, audience-advisor, audience-snapshot, segment-manager, filterql-builder |
 | `lytics-profiles` | Individual profiles | lookup, explore, investigate | entity-lookup, profile-explorer, profile-investigator |
-| `lytics-integrations` | Providers, auth, connections, Cloud Connect data models, jobs, webhook templates, export debugging | advise, setup, connections, data-models, jobs, webhook-templates, export-debug | integration-advisor, integration-setup, connection-manager, job-manager, webhook-template-builder, export-debugger |
+| `lytics-integrations` | Providers, auth, connections, Cloud Connect data models and reference tables, jobs, webhook templates, export debugging | advise, setup, connections, data-models, reference-tables, jobs, webhook-templates, export-debug | integration-advisor, integration-setup, connection-manager, job-manager, webhook-template-builder, export-debugger |
 | `lytics-schema` | Fields, mappings, identity config, patches | discover, manage, optimize | schema-discovery, schema-manager, schema-optimizer |
 | `lytics-data-health` | Is data flowing; streams | health-check, streams | data-health-monitor, stream-inspector |
 | `lytics-flows` | Flows / journeys | build, manage | campaign-flow-builder, flow-manager |
