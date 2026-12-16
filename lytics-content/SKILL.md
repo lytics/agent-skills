@@ -150,4 +150,4 @@ Follow `execution.md`.
 
 ## Dependencies
 - `references/auth.md`, `references/api.md`, `references/confirmation-gate.md`, `references/filterql-grammar.md`
-- the `lytics-audiences` skill, the `lytics-audiences` skill, the `lytics-audiences` skill, the `lytics-profiles` skill, the `lytics-schema` skill, the `lytics-integrations` skill, the `lytics-flows` skill
+- the `lytics-audiences` skill, the `lytics-profiles` skill, the `lytics-schema` skill, the `lytics-integrations` skill, the `lytics-flows` skill

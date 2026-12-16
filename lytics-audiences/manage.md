@@ -58,11 +58,9 @@ Optional: `"tags": ["tag1"]`, `"groups": ["group_id"]`, `"expires_at": "2025-12-
 
 ## Update
 
-An update can silently create a *different* segment or rename this one:
-- If `segment_ql` omits `FROM`, the table resets to `user`. For a non-user segment the update then misses the original and **creates a new segment**, and the call still succeeds.
-- If the `ALIAS` differs from the current slug and no `slug_name` is sent, the slug is renamed, which breaks every other segment that does `INCLUDE <old_slug>`.
+GET the segment first and keep its `ALIAS <slug>` in the new `segment_ql`: if `ALIAS` differs from the current slug and no `slug_name` is sent, the slug is renamed, which breaks every other segment that does `INCLUDE <old_slug>`.
 
-So GET the segment first, keep its `FROM <table>` and `ALIAS <slug>` in the new `segment_ql`, and after the PUT check that the returned `.data.id` equals `${SEGMENT_ID}`. If it doesn't, stop and tell the user a new segment was created.
+The update stays on the segment's table: a `segment_ql` without `FROM` keeps it, a `FROM` (or `table`) naming another table is a 400 `Could not update segment with different table.`, and an unknown id is a 404.
 ```bash
 curl -sS -w '\n%{http_code}\n' -X PUT "${LYTICS_API_URL:-https://api.lytics.io}/v2/segment/${SEGMENT_ID}" \
   -H "Authorization: ${LYTICS_API_TOKEN}" -H "Content-Type: application/json" \
@@ -75,7 +73,9 @@ curl -sS -w '\n%{http_code}\n' -X PUT "${LYTICS_API_URL:-https://api.lytics.io}/
 
 ## Reevaluate
 
-`POST /v2/segment/reevaluate` with JSON body `{"id": "segment_id"}`.
+`POST /v2/segment/reevaluate` with JSON body `{"filter": "<FilterQL>"}`, e.g. the segment's `segment_ql` from GET. It takes FilterQL, not a segment id, and starts a job that rescans the profiles matching it; the response is `{"data": {"id": "<job id>"}}`.
+- No `filter`: 400 `No filter statement provided.`; unparseable FilterQL: 400 `Failed parsing filter statement.`
+- One already running: 429 `There is already a reevaluation work running. Please wait until it is finished.`
 
 ## Segment kinds
 

@@ -45,17 +45,17 @@ Translate the selector into a concrete list of source objects:
 | Segment prefix | List + filter client-side on `slug_name` |
 | Single schema field/mapping | `GET /v2/schema/{table}/field/{id}` or `/mapping/{id}` |
 | All schema | `GET /v2/schema/{table}/field` + `GET /v2/schema/{table}/mapping` |
-| Single flow | `GET /v2/flow/ui/{id}` |
-| All flows | `GET /v2/flow/ui` |
-| Single/all job | `GET /v2/job` (add `show_completed=true&show_deleted=false` when broad) |
+| Single flow | `GET /v2/flow/ui` then filter by `label`, or `GET /v2/flow/ui/{flow_id}` if id-like. Either returns every version; use the highest numeric `version` |
+| All flows | `GET /v2/flow/ui`, grouped by `flow_id`, highest numeric `version` of each |
+| Single/all job | `GET /v2/job` (add `show_completed=true&show_deleted=false` when broad). Skip jobs with `config.flow_progress`: they are flow steps and travel with their flow |
 | Single/all connection | `GET /v2/connection` |
 | Single/all auth | `GET /v2/auth` |
-| Single template | `GET /v2/template` then filter by `name` (or `GET /v2/template/{id}` if id-like). Source body fetched per-template via `GET /v2/template/{id}` (list response is metadata-only). |
-| All templates | `GET /v2/template`, then `GET /v2/template/{id}` per row to fetch body |
+| Single template | `GET /v2/template` then filter by `name` (or `GET /v2/template/{id}` if id-like). Both return metadata only; fetch the body per template from `GET /v2/template/{id}/definition` (`.data`). |
+| All templates | `GET /v2/template`, then `GET /v2/template/{id}/definition` per row for the body |
 | Template prefix | List + filter client-side on `name` |
 | All account settings | `GET /api/account/setting` (note: `/api/`, not `/v2/`; singular `setting`) |
 | Single account setting | `GET /api/account/setting/{slug}` |
-| Per-table idconfig | `GET /v2/schema/{table}/idconfig` -- 404 means "not set on this account," not an error |
+| Per-table idconfig | `GET /v2/schema/{table}/idconfig` -- 404 means "not set on this account," not an error. Written with the schema phase ([sync-settings.md](sync-settings.md#idconfig-and-rank-are-schema-writes)) |
 | Per-table field rank | `GET /v2/schema/{table}/rank` |
 | All settings (bundle) | All three above: the flat `account.setting` list, plus idconfig and rank for each schema table |
 

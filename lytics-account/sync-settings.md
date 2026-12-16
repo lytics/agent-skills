@@ -6,10 +6,10 @@ Account settings are a different shape from everything else in this skill: flat 
 
 ### Endpoints
 
-**Path is `/api/account/setting` (singular; `/api/` not `/v2/`).** Source: `lytics/lio/src/api/rw/account_setting.go`.
+**Path is `/api/account/setting` (singular; `/api/` not `/v2/`).**
 
 ```bash
-# List all settings (returns 99+ items typically; each is {slug, category, sub_category, value, field, can_be_assigned, subject})
+# List the settings this token may read (each is {slug, category, sub_category, value, field, can_be_assigned, subject})
 src /api/account/setting      # or: dst /api/account/setting
 
 # Get one setting
@@ -26,7 +26,7 @@ dst ... -d '500'                         # number
 dst "/api/account/setting/${SLUG}" -X DELETE
 ```
 
-For idconfig and rank, use the existing v2 schema endpoints (the `lytics-schema` skill): `/v2/schema/{table}/idconfig` and `/v2/schema/{table}/rank`.
+For idconfig and rank, see [idconfig and rank are schema writes](#idconfig-and-rank-are-schema-writes).
 
 ### Response Shape (account.setting)
 
@@ -61,11 +61,11 @@ Behavior in this skill:
 
 ### Writable is not the same as safe to copy
 
-`can_be_assigned: true` only means the API accepts a write. It says nothing about whether copying the value between accounts is safe, and lio's own `Copyable` / `Immutable` flags are not exposed in the JSON. These settings are **excluded from `sync settings`** and only move via an explicit `sync setting <slug>` with a retype-to-confirm gate (same as `idconfig`):
+`can_be_assigned: true` only means the API accepts a write. It says nothing about whether copying the value between accounts is safe, and the response does not say which settings are copyable or immutable. These settings are **excluded from `sync settings`** and only move via an explicit `sync setting <slug>` with a retype-to-confirm gate (same as `idconfig`):
 
 | Setting | Why |
 |---------|-----|
-| category `security` (2FA, password policy, login) | Copying can lock users out of the destination account |
+| category `security` (2FA, password policy, login, `agentos_tos_accepted`) | Copying can lock users out of the destination account, or accept the AgentOS terms on its behalf |
 | category `API` (incl. `api_ip_whitelist`) | A sandbox IP allowlist can lock out prod API access -- including this run's own token, mid-run |
 | `cull_user_filter` | Profiles matching it are dropped from the destination nightly |
 | `workflow_exclude_segments` | Holds account-scoped segment ids, which mean nothing (or something else) in the destination |
@@ -74,9 +74,9 @@ Behavior in this skill:
 
 A 400 `Could not update account: field <slug> is immutable.` means the setting cannot be written by anyone through the API; classify it as `drift-readonly`. Never pick `schema_user_private_fields` for the write-path probe below.
 
-### Non-public settings are invisible
+### The list depends on the token
 
-The API filters out non-public settings server-side (`FilterNonPublic(false)` in the handler). The skill does not need to handle `public: false` settings -- they won't appear in responses. Rare exceptions (when `FeatureConductorSchema` is enabled, `schema_user_private_fields` is additionally filtered) are handled by the server.
+The list omits non-public settings, and shows only what the token may read. With account-settings read it shows every public setting. Without it the list is cut down silently, not refused: it keeps only settings readable through another permission (the audience settings with segment read, `workflow_exclude_segments` with job read), and `GET /api/account/setting/{slug}` for any other slug returns 403 `Not authorized`. A cut-down list makes missing settings look like differences, so before comparing, `GET /api/account/setting/enable_schema_patches` on both sides; a 403 means that token lacks account-settings read. Halt and name the profile.
 
 ### Write-path probe
 
@@ -85,13 +85,26 @@ Before the first settings write of a run, probe one setting with a **no-op**: re
 ### Write workflow per-setting
 
 1. **Permission check** -- confirm `can_be_assigned: true` on the source setting. If false, classify as `drift-readonly` and skip.
-2. **Validate** -- the server validates `value` against `field.type` (`setting.Field.Validate(val)`); type mismatches return 400. The skill mirrors this check client-side where possible to avoid round-trips (boolean vs string vs array).
+2. **Validate** -- the server validates `value` against `field.type`; type mismatches return 400. The skill mirrors this check client-side where possible to avoid round-trips (boolean vs string vs array).
 3. **Write** -- `PUT /api/account/setting/{slug}` with body = the raw value JSON.
 4. **Side-effect awareness** -- some settings trigger platform-level side effects:
-   - Any setting with `ReloadQuery: true` in the server-side definition forces a LinkgridReloadQueryFor on the user table. Expect increased latency on the response.
-   - `content_allowlist_field` / `content_blocklist_field` (exact slugs subject to `SettingContentAllowlistField` / `SettingContentBlocklistField` constants) additionally sync affinity config. Do not batch these with other settings in a way that would obscure a failure.
-   - The API flushes cached resources for jstag after every setting update; brief cache-coldness in the destination is expected.
+   - Some settings make the server reload the account's queries. Expect increased latency on the response.
+   - `topic_whitelist` / `topic_blacklist` additionally sync content affinity config. Do not batch these with other settings in a way that would obscure a failure.
+   - Every setting update and delete flushes the account's jstag cache; brief cache-coldness in the destination is expected.
 5. **Read-after-write verification** -- GET the setting back and confirm `.value` matches the submitted value. This is especially important for settings with server-side transformation (e.g., the server may re-case or sort array elements).
+
+### idconfig and rank are schema writes
+
+Read them with `GET /v2/schema/{table}/idconfig` and `GET /v2/schema/{table}/rank`. Write them in the schema phase, through the destination's schema-write mode ([writes.md](writes.md#schema-fields-and-mappings)): in the run's patch, or in the draft that the run publishes. Nothing takes effect until that apply or publish succeeds.
+
+| | Patch mode | Direct mode |
+|---|---|---|
+| idconfig | Per field whose config differs: `dst GET /v2/schema/patch/{table}/{patch_id}/field/{field}`, drop `mergeop`, set `id_config` to the source's `{compact_over, compact_after_days, many_to}`, POST the whole field back to the same path | Per field: `dst POST /v2/schema/{table}/idconfig` with `{field, compact_over, compact_after_days, many_to}` |
+| rank | `dst POST /v2/schema/patch/{table}/{patch_id}/rank` with `{"fields": [...]}` | `dst POST /v2/schema/{table}/rank` with `{"fields": [...]}` |
+
+- Write rank after the run's field ops. In a patch, every ranked field must exist in the patch or live (400 `Field '<f>' does not exist in the schema`).
+- Sync only creates and updates idconfig. A field configured only in the destination is reported (`dst-only`), never removed.
+- **Verify the published version, not the draft.** Apply and publish return the new live version in `.data`. Read `dst GET /v2/schema/{table}/idconfig?version_id=<.data.id>` (and `rank?version_id=`) and diff it against the source. A GET without `version_id` reads the draft, which shows the change before anything shipped.
 
 ### `idconfig` requires an extra confirmation gate
 
@@ -103,7 +116,7 @@ Before the first settings write of a run, probe one setting with a **no-op**: re
 2. After the user approves the plan (the first `yes`), **prompt again**: `This will change profile identity/merge rules on <dst-profile>/<table>. Retype 'confirm idconfig <table>' to proceed.`
 3. Accept only the exact literal string (case-sensitive, whole match). Any other input -- including plain `yes`, `y`, `confirm`, or near-matches -- aborts this `idconfig` write for that table but leaves other settings operations in the plan intact.
 
-Other settings (`rank`, flat `account.setting` keys) go through the standard confirmation gate only.
+Ask this before adding idconfig to the patch or draft; if it aborts, leave idconfig out of the schema write. Other settings (`rank`, flat `account.setting` keys) go through the standard confirmation gate only.
 
 ### `idconfig` 404 handling
 
@@ -113,10 +126,9 @@ A 404 on `GET /v2/schema/{table}/idconfig` means the account has no idconfig set
 
 ### Settings phase ordering
 
-When a run includes multiple types (e.g., `sync all`), settings are processed **first**, before segments/schema/flows/jobs. Two reasons:
+When a run includes multiple types (e.g., `sync all`), flat `account.setting` keys are processed **first**, before segments/schema/flows/jobs, because a setting change can flip the destination's schema-write mode. `enable_schema_patches` itself is writable but excluded from settings sync (see **Writable is not the same as safe to copy**); a mode switch goes through `POST /v2/schema/patch/migrate` outside this skill.
 
-1. A setting change can flip the destination's schema-write mode. `enable_schema_patches` itself is writable but excluded from settings sync (see **Writable is not the same as safe to copy**); a mode switch goes through `POST /v2/schema/patch/migrate` outside this skill.
-2. `idconfig` changes the profile merge rules that downstream segments and flows depend on.
+idconfig and rank go with the schema phase (above). Apply or publish it before writing segments and flows: idconfig changes the profile merge rules they depend on.
 
 **After the settings phase completes**, the schema-mode probe (see Schema Fields and Mappings in [writes.md](writes.md)) must be **re-run** before the schema phase executes. The cached pre-settings schema-mode decision is stale if any setting just altered the mode.
 

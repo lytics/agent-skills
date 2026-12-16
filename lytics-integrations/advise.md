@@ -17,7 +17,7 @@ curl -sS -w '\n%{http_code}\n' "${LYTICS_API_URL:-https://api.lytics.io}/v2/prov
   -H "Authorization: ${LYTICS_API_TOKEN}"
 ```
 
-Find the matching provider by name. If ambiguous, show the matches and ask. Note whether it shows `is_connected: true` (auth already exists). Not found: list similar providers and ask the user to clarify.
+Find the matching provider by name. If ambiguous, show the matches and ask. Note whether it shows `connected: true` (auth already exists). Not found: list similar providers and ask the user to clarify.
 
 ## 3. Check existing auth and connections
 
@@ -37,7 +37,7 @@ OAuth flows cannot be completed in the CLI: always direct the user to the Lytics
 
 ## 4. Recommend a workflow
 
-A provider may have several workflows. Recommend one for the user's goal and explain the tradeoff when more than one could apply:
+A provider may have several workflows: list them with `GET /api/workflow` (match `provider_id` to the provider's `id`); each carries its `slug`, `hidden` flag and `config_routes`. Recommend one for the user's goal and explain the tradeoff when more than one could apply:
 
 > "Facebook has two export options:
 > 1. **Custom Audiences** -- syncs a segment as a Facebook audience for ad targeting
@@ -45,7 +45,7 @@ A provider may have several workflows. Recommend one for the user's goal and exp
 >
 > For your goal of retargeting lapsed users, Custom Audiences is the right choice."
 
-No matching workflow: list the workflows the provider has.
+No matching workflow: show the ones the provider has.
 
 | Goal | Workflow type | Key config |
 |---|---|---|
@@ -108,7 +108,7 @@ Summarize workflow, auth, segment (with size), field mappings and schedule, e.g.
 ```
 ## Proposed Integration: Export High-Value Users to Facebook Custom Audiences
 
-**Workflow**: facebook_custom_audiences
+**Workflow**: facebook_audience_populate
 **Auth**: Facebook OAuth (connected as marketing@acme.com)
 **Segment**: High Value Customers (12,400 users)
 **Field Mappings**: email -> EMAIL, first_name -> FN, last_name -> LN

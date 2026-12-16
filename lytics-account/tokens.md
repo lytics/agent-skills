@@ -14,7 +14,7 @@ curl -sS -w '\n%{http_code}\n' "${LYTICS_API_URL:-https://api.lytics.io}/v2/auth
 | `GET /v2/auth?auth_type=api_token` | Every API token on the account |
 | `GET /v2/auth/{id}` | One token |
 
-Each token: `id`, `type` (`"lytics-auth-token"` for API tokens), `label`, `description`, `scopes` (role slugs), `ttl`, `expires`, `created`, `updated`, `last_accessed_at`, `user_id`, `internal`, `status`.
+Each token: `id`, `type` (`"lytics-auth-token"` for API tokens), `label`, `description`, `scopes` (role slugs), `ttl`, `expires`, `alert_enabled` (expiry emails on), `created`, `updated`, `last_accessed_at`, `user_id`, `internal`, `status`.
 
 - **The secret is never returned by a read.** It exists only in the create response.
 - `expires` of `0001-01-01T00:00:00Z` means the token never expires.

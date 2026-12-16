@@ -19,16 +19,20 @@ Every reference below must be **walked** (traversed as a dep edge). Whether it a
 | Segment | `INCLUDE \`<32-char hex>\`` inside `segment_ql` | Regex over the FilterQL text | Yes -- resolve src hex to source slug, verify slug in dst | Yes -- rewrite to dst's own hex for that slug |
 | Segment | Schema fields referenced in FilterQL identifiers | Parse FilterQL identifiers against `GET /v2/schema/{table}/field` | Yes -- verify each referenced field exists in dst | No |
 | Segment | Prediction refs (e.g., `segment_prediction.\`Premier Likelihood\``) | Parse FilterQL; identifiers namespaced to `segment_prediction.*` indicate model deps | Yes -- verify model/prediction exists in dst via its registry endpoint; if missing, block | No |
-| Flow | `entry_segment_id` | Top-level field on the flow payload | Yes | Yes -- hex ID remap via segment map |
-| Flow | Segments referenced in `conditional`/`split_conditions` step payloads | Parse FilterQL inside each split condition | Yes | Slugs no; hex IDs yes |
-| Flow | Work referenced by `work_export` / `work_export_exit` steps | `work_id` field on the step | Yes -- treat as job/work dep | Yes -- remap via job/work map |
-| Job | `config.segment_id` | Export jobs reference a segment | Yes | Yes |
-| Job | `config.template_id` | Webhook workflow jobs reference a template (`workflow` matches `webhook_triggers` or `webhook_enrichment`) | Yes -- verify the referenced template exists in dst by `(name, type)` | Yes -- via template map |
+| Flow | `entry_segment_id` | On the trigger node (`nodes[]` with `sequence_id` 0) | Yes | Yes -- via segment map |
+| Flow | `delay_until_enters[]` | Segment ids on wait nodes | Yes | Yes -- via segment map |
+| Flow | Segments in `edges[].condition.definition` and `nodes[].delay_condition` | Parse the FilterQL | Yes | Slugs no; hex IDs yes |
+| Flow | `nodes[].delay_until_events[].stream` | Stream an event wait listens on | Yes -- verify stream exists in dst; if missing, block | No |
+| Flow | Export step jobs | `work_id` on the node | Yes -- read the step's job; walk its `auth_ids` and `config` as a job's | Not remapped: sent as `work_config` ([writes.md](writes.md#flows)) |
+| Job | Segment ids in `config` (`segment_id`, `segment_ids[]`, `additional_membership_segment_ids[]`, and `segments[]` where it holds Lytics segment ids) | Workflow-specific | Yes | Yes -- via segment map |
+| Job | `config.template_id`, `config.enrichment_template_id` | Only when the id is a template in the source's `GET /v2/template` (otherwise a Lytics-managed default) | Yes -- verify the referenced template exists in dst by `(name, type)` | Yes -- via template map |
 | Job | `auth_ids[]` | Every job dep-links its auth providers | Yes -- verify each auth exists in dst by `(label, type)` | Yes |
 | Schema mapping | `field` | Mapping target field | Yes -- verify field exists in dst schema | No (field names are stable) |
 | Schema mapping | `stream` | Mapping source stream | Yes -- verify stream exists in dst (`GET /v2/stream/names`); if missing, block | No |
 | Schema mapping | Fields referenced inside `expr` | LQL expression; parse identifiers (e.g., `` `ltv` ``, `email(email_address)`) | Yes -- verify each referenced field exists in dst | No |
-| Connection | Auth via its config | Present in most connection types as an `auth_id` | Yes | Yes |
+| Connection | `auth_ids[]` | Top-level on the connection | Yes | Yes |
+| Template | `reference_tables[]` | Reference table slugs | Yes -- verify each exists in dst (`GET /v2/reftable`); if missing, block | No |
+| Account idconfig / rank | Field names | idconfig `field`, rank `fields[]` | Yes -- verify each field exists in dst, or is created earlier in the run | No |
 
 Topologically sort so deps precede dependents. Detect cycles and fail with a clear listing if found (cycles are rare in real accounts but possible if two segments `INCLUDE` each other).
 
@@ -45,8 +49,8 @@ For each node in the graph, look up the destination by natural key:
 | Segment | `slug_name` | `GET /v2/segment` then filter |
 | Schema field | `id` (the field name is stored as the `id` key in read/patch responses) | `GET /v2/schema/{table}/field` then filter |
 | Schema mapping | `(field, stream, guard_expr)` -- `guard_expr` is the disambiguator when multiple mappings share `(field, stream)`; `expr` is the value being compared, not part of the key | `GET /v2/schema/{table}/mapping` then filter |
-| Flow | `id` (payload's top-level `id`) | `GET /v2/flow/ui/{id}` |
-| Job | `(name, workflow)` | `GET /v2/job?show_all=true` then filter |
+| Flow | `label` (unique per account) | `GET /v2/flow/ui` (every version of every flow), filter by `label`; for that `flow_id`, the version with the highest numeric `version` is current |
+| Job | `(name, workflow)` | `GET /v2/job?show_all=true` then filter, skipping `status: "deleted"` and jobs with `config.flow_progress` (flow step jobs) |
 | Connection | `(label, provider_slug)` | `GET /v2/connection` then filter. The user-facing name is stored as `label`, not `name` |
 | Auth | `(label, type)` | `GET /v2/auth` then filter. The user-facing name is stored as `label`, not `name` |
 | Template | `(name, type)` | `GET /v2/template` then filter. Two templates of the same name but different `type` could collide on `name` alone, so `type` is part of the key |
@@ -68,11 +72,11 @@ Keep an in-run `Map<(type, src_natural_key), dst_id>`. Populate as each node is 
 
 | Field | Object type | Remap? |
 |-------|-------------|--------|
-| `entry_segment_id` | flow | Yes, via segment map |
-| `split_conditions[].condition` FilterQL | flow step | Slugs no; hex-ID INCLUDEs yes (same rules as segment `segment_ql`) |
-| Flow step `work_id` | flow step (work_export / work_export_exit) | Yes, via job/work map |
-| `config.segment_id` | job | Yes, via segment map |
-| `config.template_id` | job (webhook workflows: `webhook_triggers`, `webhook_enrichment`) | Yes, via template map (`(name, type)` lookup). Only attempt remap when the job's `workflow` is a webhook workflow; for other workflows, `template_id` is not a recognized field and the existing "unknown config keys are copied verbatim" rule applies. |
+| `entry_segment_id`, `delay_until_enters[]` | flow node | Yes, via segment map |
+| `edges[].condition.definition`, `nodes[].delay_condition` FilterQL | flow | Slugs no; hex-ID INCLUDEs yes (same rules as segment `segment_ql`) |
+| Node `work_id` | flow export step | No: replaced by the source step's job as `work_config` ([writes.md](writes.md#flows)) |
+| Segment ids in `config` | job | Yes, via segment map ([writes.md](writes.md#jobs) lists the keys) |
+| `config.template_id`, `config.enrichment_template_id` | job | Yes, via template map (`(name, type)` lookup), when the id is a source account template; a Lytics-managed default copies as-is |
 | `auth_ids[]` | job, connection | Yes, via auth map (`(label, type)` lookup) |
 | `mapping.field` | schema mapping | No -- field names are stable |
 | `mapping.stream` | schema mapping | No -- stream names are stable; require dest stream to exist |

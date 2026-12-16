@@ -64,24 +64,42 @@ For deeply nested expressions, evaluate the top-level conditions first, then dri
 
 ## Flow B: What happened to this user? (data lineage)
 
-`GET /api/entity/user/{field}/{value}?explain=true` returns:
-- `entity` -- the resolved profile
-- `fragments` -- data fragments showing where each piece of data came from
-- `keys` -- source references (fragment aliases)
+Ask the profile where each field came from:
+
+```bash
+curl -sS -w '\n%{http_code}\n' "${LYTICS_API_URL:-https://api.lytics.io}/v2/identity/user/${FIELD}/$(jq -rn --arg v "$VALUE" '$v|@uri')?field_provenance=true" \
+  -H "Authorization: ${LYTICS_API_TOKEN}"
+```
+
+404 means no such profile. In `data`:
+- `entity` -- the profile.
+- `fragments[]` -- its identity fragments: `keys`, `streams` (every stream feeding the fragment), `created`, `modified`.
+- `field_provenance.{field}`:
+  - `merge_op`. `winner_take_all` is true for `latest`, `oldest`, `min` and `max`, where one contributor supplied the value.
+  - `contributors[]`: `kind`, `fragment` (that fragment's identity), `streams`, `value`, `written`, `won`, `excluded`. `kind` is only ever `fragment`, `scores` (the scoring job), `cloud_connect` or `attribute_store`.
+  - `no_winner` explains a winner-take-all field with no `won` contributor: `set_after_merge` (set after the fragments merged, so nothing listed holds the value), `not_on_profile`, `compacted`, `ambiguous`, `value_tie`, `sources_unread`.
+  - `truncated`: the list was capped. `compacted`: older fragments were folded together, so an aggregate's list is incomplete.
+
+Rules:
+- Credit a winner-take-all field to its `won` contributor. Under any other op the value is an aggregate: list the contributors and name no single source.
+- `excluded: true` marks a fragment that never merged into the profile (`excluded_because` names the identifier it conflicts with). It supplied nothing; never present it as a source.
+- PII fields appear only if the token can read PII.
 
 Present it as:
 
 ```
 ## Data Lineage: user@example.com
 
-### Identity Resolution
-  email: user@example.com
-  _uid: abc-def-123
-  user_id: 98765
+### Fragments (N)
+  email: user@example.com   streams: web_events            modified: 2026-03-18
+  user_id: 98765            streams: salesforce_contacts   modified: 2026-03-15
 
-### Data Sources (N fragments)
-Fragment 1: stream "web_events" (last seen: 2026-03-18)
-  -> visit_count, pages_viewed, last_visit, referrer
-Fragment 2: stream "salesforce_contacts" (last seen: 2026-03-15)
-  -> first_name, last_name, company, phone
+### Where each field came from
+  first_name    latest  <- salesforce_contacts (user_id: 98765, written 2026-03-15)
+  visit_count   sum     <- web_events (email: user@example.com) + web_events (_uid: abc-def-123)
+  company       latest  <- no single source (value_tie)
+
+Not merged: email: old@example.com (conflicts with user_id: 12345)
 ```
+
+Raw fragments, if the user wants each fragment's own fields: `GET /api/entity/user/{field}/{value}?explain=true` returns them under `data.fragments[].fragment`, with `meta.streams` and `meta.excluded` (skip the excluded ones). It needs PII read (`v2_pii_view`, or a legacy role such as `admin`); without it the answer is HTTP 400 `"not authorized"`. A missing profile comes back as HTTP 200 with `data: null`, not the `not_found` placeholder.

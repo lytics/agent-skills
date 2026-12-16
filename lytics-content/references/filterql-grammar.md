@@ -21,6 +21,15 @@ FILTER <condition> [FROM <table>] [ALIAS <segment_name>]
 | `<` | `field < value` | number, date |
 | `<=` | `field <= value` | number, date |
 
+Double-quote string values. An unquoted word other than `true`/`false` is a field name, so `country = US` compares two fields and is rejected.
+
+### Field vs field
+| Syntax | Notes |
+|--------|-------|
+| `field_a < field_b` | `<`, `<=`, `>`, `>=` only, between two number fields or two date fields |
+
+`=`, `==` and `!=` between two fields are rejected: `equality comparison between fields "a" and "b" is not supported; use a range operator (<, <=, >, >=)`.
+
 ### String
 | Operator | Syntax | Description |
 |----------|--------|-------------|
@@ -112,7 +121,18 @@ Example: `FILTER geodistance(geolocation, "-30.5,-179.5", 80.5)`
 ```
 FILTER timewindow(field, count, days)
 ```
-Example: `FILTER timewindow(visits, 5, 7)` (5+ visits in last 7 days)
+Example: `FILTER timewindow(visits, 5, 7)` (5+ visits in last 7 days). `count` must be 1, 2, 5, 10, 25, 50 or 100, and `days` 7 or 30.
+
+### Recurring dates (anniversaries)
+```
+FILTER recurring(date_field, period [, offset_days])
+```
+True on the days (UTC) when `date_field` recurs:
+- `period`: `"yearly"`, `"monthly"` or `"weekly"`, or a positive integer N for every N days from the date.
+- `offset_days` (0-36500): match that many days after each recurrence.
+- A date with no counterpart in a period (Feb 29 in other years, the 31st in a 30-day month) does not match that period.
+
+Examples: `FILTER recurring(birthday, "yearly")` (birthday today), `FILTER recurring(birthday, "yearly", 182)` (half-birthday), `FILTER recurring(signup_date, 90)` (every 90 days since signup).
 
 ## Examples
 

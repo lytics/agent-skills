@@ -1,6 +1,6 @@
 # API notes: content, topics, Supertopics
 
-Verified against the `lio` source (develop, October 2026) and five blind read-only test runs on a live account. The public docs at docs.lytics.com lag the code in several places; those are called out below. Base URL is `${LYTICS_API_URL:-https://api.lytics.io}`. Auth is per `references/auth.md`. URL-encode FilterQL in query strings, with the HTTP tool's encoding or Python's `urllib.parse.quote(ql, safe="")`. Requests are written as `METHOD /path?query`; any HTTP client works (see "Portability" in `SKILL.md`).
+Verified against the Lytics API (October 2026; write permissions re-checked December 2026) and five blind read-only test runs on a live account. The public docs at https://www.contentstack.com/docs/lytics lag the code in several places; those are called out below. Base URL is `${LYTICS_API_URL:-https://api.lytics.io}`. Auth is per `references/auth.md`. URL-encode FilterQL in query strings, with the HTTP tool's encoding or Python's `urllib.parse.quote(ql, safe="")`. Requests are written as `METHOD /path?query`; any HTTP client works (see "Portability" in `SKILL.md`).
 
 ## Terms
 | UI / docs name | API object | Where it lives |
@@ -55,8 +55,7 @@ FILTER AND (url CONTAINS "/filters/", httpstatus = 200) FROM content
 ```
 
 ## How scores are computed
-Source: `content/topics/models/evaluators.go`, `sysdata/models/content_topics.go`.
-- **Raw counts.** Each visited URL adds 1 to each of its topics **with relevance above 0**. How high the relevance is doesn't matter (0.05 counts the same as 0.95), but **relevance 0 is dropped**: those topics never reach profiles (`content/content.go`, `EntToDtmRow`, which deletes topics whose relevance equals 0 before scoring; confirmed live). Visit counts are ignored unless the layer sets `use_activity_counts`.
+- **Raw counts.** Each visited URL adds 1 to each of its topics **with relevance above 0**. How high the relevance is doesn't matter (0.05 counts the same as 0.95), but **relevance 0 is dropped**: those topics never reach profiles (topics whose relevance equals 0 are deleted before scoring; confirmed live). Visit counts are ignored unless the layer sets `use_activity_counts`.
   - **Noise on profiles** (font names, code words) comes from pages where those labels had relevance above 0, even a tiny one.
   - **A page's real subject at relevance 0** (for example "Trail Running Shoes" on the trail-running category page) is **lost signal.** Visitors get nothing for it. Fix it with a custom topic rule (`value: 1.0`) or meta tags.
 - **Related topics** are added from the topic graph, unless `explicit_affinities` is set.
@@ -85,7 +84,7 @@ Granular view tokens can read the content table through these segment routes eve
 
 ## Endpoints and the permission each needs
 
-Permission comes from the route's check in `lio`. Granular roles come from `sysdata/models/role_v2.go` and predefined roles from `role.go`. The default granular **view** token includes `v2_content_view` (content-doc read) and `v2_account_settings_view`. It does **not** include data read or account read, which no granular *view* role grants without exposing personal data (PII).
+Permissions are the ones the Lytics API checks on each route. The default granular **view** token includes `v2_content_view` (content-doc read) and `v2_account_settings_view`. It does **not** include data read or account read, which no granular *view* role grants without exposing personal data (PII).
 
 ### Reads
 | Method | Path | Permission | View token? | Fallback if 403 |
@@ -119,12 +118,15 @@ Permission comes from the route's check in `lio`. Granular roles come from `sysd
 | Topic blocklist (default layer), blocked pages, allowed params (merge-only) | `PUT /api/account/setting/:key` (body: the JSON value) | `v2_account_settings_manage` **(can change every account setting; `execute` restricts it to these keys)** |
 
 **Not automated; UI, Lytics team or `human_handoff` only:**
-- custom topic rules (`/v2/content/customtopic`)
-- page-level topic edits (`/api/content/doc/.../topic/...`)
-- re-classifying a page (`POST /api/content/doc/classify`)
-- domain and path blocks (they delete content; see below)
 
-How API access is enforced on the first three is under review. So this skill documents no permission or token for them, and builds no automated writes on them.
+| Action | Method / path | Role a person needs |
+|---|---|---|
+| Custom topic rule | `POST /v2/content/customtopic` (create), `DELETE /v2/content/customtopic/:id` | `v2_content_manage` |
+| Page-level topic edit | `POST` / `DELETE /api/content/doc/.../topic/...` | `v2_content_manage` |
+| Re-classify a page | `POST /api/content/doc/classify` | `v2_content_manage` |
+| Domain and path blocks (they delete content; see below) | `PUT /api/account/setting/:key` | `v2_account_settings_manage` |
+
+The skill builds no automated writes on the first three: a rule has no update (changing one means delete and recreate), and page edits and re-classification act on one page per call.
 
 `/v2/content/contextlayer` create, update and delete are **setup, not maintenance**, and out of scope for `execute`.
 
@@ -194,7 +196,7 @@ A setting can only be changed through the API when it's both public and assignab
 - **Inactive profiles** keep their old topic scores indefinitely (no decay). Clearing them needs a full re-score by Lytics staff, so it's a support request.
 
 ## Not verified (test before relying on it)
-- Whether `type: url` custom topic rules pass create-time validation. The handler runs FilterQL validation on `filter_ql` whatever the type.
+- Whether `type: url` custom topic rules pass create-time validation. The API runs FilterQL validation on `filter_ql` whatever the type.
 - Whether Supertopic publish backfills `lytics_rollup` for existing profiles immediately.
 - The real context-layer limit: the docs say 10, the code falls back to 5, and the setting default is 2.
 - Recommendation filtering by Supertopic (`rollups`) is marked TODO in the code.

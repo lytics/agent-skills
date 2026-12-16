@@ -18,11 +18,12 @@ Everything about audience segments in Lytics: turning a description into valid F
 ## Gotchas
 
 - **Slug dedupe on create**: there is no 409. A taken `slug_name` is silently renamed to `<slug>_1`, `<slug>_2`, ... and the create still succeeds. Always report `.data.id` and `.data.slug_name` from the response, never the slug you sent, and say so explicitly if they differ. (On update, a taken slug is a 400 `Slug is already used.`)
-- **Update can create a different segment**: if the new `segment_ql` omits `FROM`, the table resets to `user`; for a non-user segment the PUT misses the original and **creates a new segment**, and still succeeds. GET first, keep its `FROM <table>`, and check the returned `.data.id` equals the id you PUT to. If not, stop and tell the user a new segment was created.
+- **An update stays on the segment's table**: a `segment_ql` without `FROM` keeps it; a `FROM` (or `table`) naming another table is a 400 `Could not update segment with different table.`; an unknown id is a 404.
 - **Update can rename the slug**: if `ALIAS` differs from the current slug and no `slug_name` is sent, the slug is renamed, breaking every segment that does `INCLUDE <old_slug>`. Keep the existing `ALIAS <slug>`.
 - **fieldinfo needs the `id` hash, not the slug**: `/api/segment/<slug>/fieldinfo` returns HTTP 500. Resolve the id via `GET /v2/segment` first.
 - **validate and size take raw FilterQL text** (`Content-Type: text/plain`), not JSON.
-- **`fieldsuggest` requires `q`**: `/api/schema/user/fieldsuggest/<field>?q=<query>`.
+- **reevaluate takes FilterQL, not a segment id**: `{"filter": "<FilterQL>"}` (see `manage.md`).
+- **`fieldsuggest` requires `q`**: `/api/schema/user/fieldsuggest/<field>?q=<query>`. On a private field (`is_pii: true`) it is a 403 `Reading values of a private field requires entity readprivate access` unless the token may read private data: skip the value check and match on name and type. A 403 is not "no values".
 - Delete is irreversible; say so at the confirmation gate.
 
 ## Modes

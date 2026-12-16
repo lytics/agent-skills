@@ -21,11 +21,13 @@ The profile schema: which fields exist on a table (default `user`), how stream d
 - **A field update is a full replace, not a merge.** Any key you omit is reset, so `is_identifier` / `is_pii` silently become false. GET the field, change only what was asked, POST the whole object back.
 - **Drop `mergeop` for identifier fields on GET -> POST.** GET reports a server-filled `mergeop` on identifiers, but POST rejects it: `Identifier Field cannot define a Merge Operation.`
 - **Field POST is an upsert: there is no 409.** Creating a field that exists silently replaces it. GET `/v2/schema/{table}/field/{id}` first and confirm a replace.
-- **A mapping's `stream` cannot change** (400). Delete the mapping and create a new one.
+- **A mapping's `stream` cannot change** (400). Delete the mapping and create a new one (in a patch, `copy-mappings`).
 - **A field without a mapping is inert**: it never receives data. Always ask which stream and source field should populate a new field.
-- **Patch mode is the `enable_schema_patches` account setting**, read from `/api/account/setting/enable_schema_patches`. Do not probe by listing patches: `GET /v2/schema/patch/{table}` returns 200 on every account.
+- **Patch mode is the `enable_schema_patches` account setting**, read from `/api/account/setting/enable_schema_patches`. Do not probe by listing patches: `GET /v2/schema/patch/{table}` returns 200 on every account. `POST /v2/schema/patch/migrate` turns it on; never PUT the setting.
+- **Patch writes don't validate.** An invalid field or mapping saves with 200 and a `configuration_error` in the patch, and apply then fails with 400. Check the returned patch after every write.
+- **Reads default to the draft.** Field, mapping, idconfig and rank GETs without `?version_id=` show unpublished edits. To prove a change shipped, read the version id that publish or apply returned.
 - **Publish ships the whole shared draft**, including edits other users staged. Show `GET /v2/schema/{table}/compare` before confirming and ask about changes you did not make.
-- **A direct-mode write is not done until publish succeeds**; unpublished edits stay staged and have no effect.
+- **A direct-mode write is not done until publish succeeds**; unpublished edits stay staged and have no effect. This includes identity config and rank.
 
 ## Modes
 

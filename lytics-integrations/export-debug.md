@@ -40,6 +40,7 @@ curl -sS "${LYTICS_API_URL:-https://api.lytics.io}/api/entity/user/${FIELD}/${VA
 | `paused` | Paused by a user or the system -- exports are halted |
 | `fault-N` (prefix `fault`) | Errors, or backing off after N errors. Check the logs |
 | `failed` | Terminally failed. Check the logs for the root cause |
+| `completed` | Finished. A trigger export with `user_limit_lifetime` stops for good at `user_limit`; its log reads `reached the configured profile limit of N; export complete` |
 | `deleted` | Killed -- in v2, kill is a delete |
 
 ## Step 4: Quiet window
@@ -94,4 +95,5 @@ The user should be exported when the job resumes at 6:00pm PT; events are queued
 | Job sleeping | Quiet window or scheduled delay | Wait for the quiet window to end |
 | User in wrong flow step | Delay step or conditional branch | Check flow structure and timing (`lytics-flows` skill) |
 | User exported but not appearing | Platform sync delay | Check the platform side; may take minutes to hours |
-| "Omitted" in logs | User filtered by export config | Check the job config for filters beyond the segment |
+| "Omitted" in logs | User filtered by export config, or a webhook template returned `ly_template_error` (the log reads `... omitted due to "<reason>"`) | Check the job config for filters beyond the segment; test the template against the user (`webhook-templates.md`) |
+| Users stop arriving until a set time | `user_limit` reached for the period; events are dropped until the reset | Check `user_limit` and the `user_limit_*` reset fields in the job config |

@@ -45,7 +45,7 @@ If you are implementing a change to the skill and it breaks idempotency, that's 
 - **403 on `PUT /api/account/setting/{slug}`** with message `"Not authorized: This setting \"<slug>\" is not editable, talk to your account manager."` -- the setting's `can_be_assigned` is `false`. The skill should have caught this client-side during classification and never issued the write; if this fires, it's a bug in the skill. Halt the settings phase and report.
 - **400 on `PUT /api/account/setting/{slug}`** -- value type mismatch against `field.type`. Surface the server's message; usually the fix is client-side type coercion (e.g., boolean `true` vs string `"true"`).
 - **409 on destination create** -- a natural-key race happened (something was created between the dest-lookup and the write). Re-classify as `update` and re-prompt with an amended plan.
-- **422 on validation** (segment FilterQL, schema patch apply) -- surface the full message and halt. Usually indicates a missing upstream dep that should have been caught in Step 3 ([dependencies.md](dependencies.md)).
+- **400 on validation** (segment FilterQL, schema patch apply; apply lists each failing item in `.errors`) -- surface the full message and halt. Usually indicates a missing upstream dep that should have been caught in Step 3 ([dependencies.md](dependencies.md)).
 - **Rate limit (429)** -- respect `references/api.md`'s guidance. Back off briefly and retry once. Do not silently drop an op.
 - **Network / transient errors** -- retry once; on second failure, treat as a hard failure and halt.
 
@@ -64,20 +64,20 @@ Required cleanup on halt (must execute before the run exits, regardless of exit 
 
 ## Known Risks
 
-- **Job `config` is workflow-specific.** The skill remaps `segment_id` and `auth_ids`; other config keys are copied verbatim. Every job op in the plan carries a "review config carefully" note.
+- **Job `config` is workflow-specific.** The skill remaps segment ids, template ids and `auth_ids`; other config keys are copied as-is, and the server drops any the workflow doesn't know. Every job op in the plan carries a "review config carefully" note.
 - **No API transaction support.** Partial-failure recovery relies on upsert idempotency + the manifest.
-- **OAuth auths cannot be automated.** The missing-auth blocker is the only path -- user must complete OAuth in the destination UI.
+- **Auth credentials cannot be copied.** Reads never return an auth's `config`. The missing-auth blocker is the only path for OAuth; other auths need the user to supply the values.
 - **Traceability line is visible in the UI.** Users who don't want it on prod descriptions should use `--no-trace`.
 - **`all` on large accounts can be very big.** The bulk gate helps; first-time users should start with a single object or `--prefix`.
-- **Schema patches are preferred but not all accounts have them enabled.** The skill detects mode per destination and falls back to direct publish when needed.
+- **Not every account has schema patches on.** The skill detects mode per destination and uses direct publish where they are off.
 - **Server-side write drift.** Some fields may be normalized by the server after a write. Read-After-Write Verification catches this post-hoc; it does not prevent it. See Known drift classes in [normalization.md](normalization.md#known-drift-classes) for the current list.
 - **Groups are not synced by default.** Segment `groups` arrays hold account-scoped IDs and would fail naive copy. Opt in with `--sync-groups` (see Groups Policy in [normalization.md](normalization.md#groups-policy)).
 - **Account settings have no trace line.** Manifest is the sole audit record for settings ops; `--no-trace` is silently ignored for settings.
 - **`idconfig` can re-merge profiles in the destination.** Blast radius is potentially every profile in the account; the retype gate is the only in-skill mitigation. Coordinate with the dst account owner before syncing `idconfig`.
 - **Read-only settings cannot be forced.** If a setting with `can_be_assigned: false` differs between accounts, the skill classifies it as `drift-readonly` and surfaces it in the plan but never attempts a write. Corrections require platform-level (non-API) intervention.
-- **Some settings have side effects on write.** `ReloadQuery`-flagged settings trigger a linkgrid reload; `content_allowlist_field`/`content_blocklist_field` additionally sync affinity config. Expect higher write latency and brief cache coldness in the destination.
+- **Some settings have side effects on write.** Some reload the account's queries; `topic_whitelist`/`topic_blacklist` additionally sync content affinity config. Expect higher write latency and brief cache coldness in the destination.
 - **Settings API path is `/api/`, not `/v2/`.** Easy to mistype given the rest of the skill lives at `/v2/`. Also note: the resource is `setting` (singular), not `settings`.
-- **Webhook templates have no trace line.** The body is the artifact; the `description` is short and user-owned. The manifest is the sole audit record for `template` ops; `--no-trace` is silently ignored. Webhook jobs that reference a template have `config.template_id` automatically remapped via the in-run template map; if a job is synced without its template, the run halts with a blocker rather than writing a broken reference.
+- **Webhook templates have no trace line.** The body is the artifact; the `description` is short and user-owned. The manifest is the sole audit record for `template` ops; `--no-trace` is silently ignored. Jobs that reference an account template have `config.template_id` remapped via the in-run template map; if a job is synced without its template, the run halts with a blocker rather than writing a broken reference.
 
 ## Docs Drift (Peer Skills vs Real API)
 
@@ -85,6 +85,6 @@ This skill composes knowledge from peer skills (`lytics-schema`, `lytics-audienc
 
 Known drift found and fixed in this repo:
 
-- `lytics-schema`'s schema-patch examples previously showed `name` for patch creation and capitalized keys (`Field`, `Type`, `ShortDesc`, `MergeOp`, `IsIdentifier`, `IsPII`) for adding fields to a patch. The actual patch endpoint requires `tag` (kebab-case) and lowercase field keys (`id`, `type`, `shortdesc`, `mergeop`, `is_identifier`, `is_pii`). Fixed in `lytics-schema/SKILL.md`.
+- `lytics-schema`'s schema-patch examples previously showed `name` for patch creation and capitalized keys (`Field`, `Type`, `ShortDesc`, `MergeOp`, `IsIdentifier`, `IsPII`) for adding fields to a patch. The actual patch endpoint takes `tag` (apply requires it) and lowercase field keys (`id`, `type`, `shortdesc`, `mergeop`, `is_identifier`, `is_pii`). Fixed in `lytics-schema/SKILL.md`.
 
-When a write fails with a payload-shape error ("`X` is required for `Y`", `BADREQ-001`, `422`), don't assume the docs are correct. **Probe the endpoint:** create a disposable patch/resource and try two or three payload shapes (capitalized, lowercase, `id` vs `Field`, wrapped vs flat) until one returns 200. Clean up the disposable resource and fix the peer skill's docs as a follow-up.
+When a write fails with a payload-shape error ("`X` is required for `Y`", `BADREQ-001`), don't assume the docs are correct. **Probe the endpoint:** create a disposable patch/resource and try two or three payload shapes (capitalized, lowercase, `id` vs `Field`, wrapped vs flat) until one returns 200. Clean up the disposable resource and fix the peer skill's docs as a follow-up.

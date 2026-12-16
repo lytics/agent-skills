@@ -17,7 +17,7 @@ Credentials come from environment variables set by the user before invoking a sk
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `LYTICS_API_TOKEN` | yes | API authentication token ([how to create one](https://docs.lytics.com/docs/access-tokens)) |
+| `LYTICS_API_TOKEN` | yes | API authentication token ([how to create one](https://www.contentstack.com/docs/lytics/access-tokens)) |
 | `LYTICS_API_URL` | no | Base URL (default: `https://api.lytics.io`) |
 
 Pre-flight check, before the first API call of a task:

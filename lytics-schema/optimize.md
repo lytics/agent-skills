@@ -17,19 +17,20 @@ Inputs: table (default `user`); optional focus `unused-fields`, `coverage`, `ide
 
 - More than 500 fields: batch the fieldinfo requests and warn the user it may take a moment.
 - No segments: skip usage analysis and say so.
-- fieldinfo fails: continue with metadata only and skip the coverage and capacity checks.
+- fieldinfo fails: continue with metadata only and skip the coverage and capacity checks. Without entity readprivate access it omits PII fields (`is_pii`): report their coverage as unknown, not zero.
+- Field, mapping, rank and idconfig reads return the draft (`manage.md`). If the account has unpublished changes, say the report includes them.
 
 ## Checks
 
 1. **Unused fields**. Parse `segment_ql` from every segment for referenced field names and compare with all fields. Flag fields that are (a) in no segment AND have zero or very low `ents_present`, or (b) in no segment but do have data: those may be useful for future segments, so review before removing.
-2. **Inert fields (no mappings)**. Fields no mapping targets will never receive data from any stream. Exclude system-managed fields (`ManagedBy` = "lytics" or similar).
+2. **Inert fields (no mappings)**. Fields no mapping targets will never receive data from any stream. Exclude system-managed fields (`managed_by` = "lytics" or similar).
 3. **Coverage**. Low-coverage fields that segments use limit those segments to at most that share of profiles (e.g. `phone` -- 12% coverage, used in 2 segments).
 4. **Identity resolution**. Is at least one field an identifier (needed for profile resolution)? Is the rank order sensible (higher priority = more stable identifier)? How many identity fields relative to total? Report each with rank and coverage, e.g. `email` rank 1, 92%: good primary; `user_id` rank 3, 45%: only useful for profiles from sources that provide it. IDConfig (compaction settings) is optional and most accounts don't need it; mention it only if the user asks about identity compaction.
-5. **Merge operations**. Flag ops that don't fit the type or usage:
+5. **Merge operations**. The server accepts only the ops `references/field-types.md` lists for each type, so this check is about fit, not validity. Flag ops that don't fit the usage:
 
    | Field type | Typical mergeop | Issue if wrong |
    |---|---|---|
-   | `string` (name, email) | `latest` | `sum`/`count` are nonsensical |
+   | `string` (name, email) | `latest` | `oldest` keeps the first value forever |
    | `int` (visit count) | `sum` or `count` | `latest` loses accumulation |
    | `number` (score) | `latest` or `max` | `sum` may cause unbounded growth |
    | `[]string` (tags, categories) | `merge` | `latest` loses history |

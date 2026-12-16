@@ -30,9 +30,9 @@
 |------|-------------|---------------------|
 | `membership` | Segment membership | Internal use |
 | `geolocation` | Geographic coordinates | `geodistance()` function |
-| `embedding` | Vector embedding | Internal use |
+| `embedding` | Vector embedding | Internal; cannot be declared on a field |
 | `dynamic` | Dynamic type | Depends on runtime value |
-| `flows` | Flow data | Internal use |
+| `flows` | Flow data | Internal; cannot be declared on a field |
 | `[]timebucket` | Time bucket array | `timewindow()` function |
 
 ## Operator-to-Type Quick Reference
@@ -64,19 +64,20 @@ Use this when translating natural language to FilterQL:
 
 ## Merge Operations
 
-Fields have merge operations that determine how values are combined during identity resolution:
+A field's `mergeop` decides how values from different sources combine during identity resolution. The server accepts only these per type, and rejects anything else with `Merge operation '<op>' is invalid for data type '<type>'. Valid merge operations are: [...]`:
 
-| Operation | Description | Applicable Types |
-|-----------|-------------|-----------------|
-| `sum` | Sum values | `int`, `number` |
-| `count` | Count occurrences | `int` |
-| `max` | Keep maximum | `int`, `number`, `date` |
-| `min` | Keep minimum | `int`, `number`, `date` |
-| `latest` | Keep newest value | all scalar types |
-| `oldest` | Keep first value | all scalar types |
-| `merge` | Merge structures | sets, maps |
-| `capped` | Limited merge | sets |
-| `mapmax` | Max per map key | maps |
-| `mapmin` | Min per map key | maps |
-| `latestmap` | Latest per key | maps |
-| `oldestmap` | Oldest per key | maps |
+| Type | Valid `mergeop` |
+|------|-----------------|
+| `string`, `bool`, `geolocation` | `latest`, `oldest` |
+| `int`, `number` | `sum`, `count`, `max`, `min`, `latest`, `oldest` |
+| `date` | `max`, `min`, `latest`, `oldest` |
+| `[]string`, `[]time`, `ts[]string`, `map[string][]int` | `merge`, `latest`, `oldest` |
+| `map[string]int`, `map[string]number` | `merge`, `latest`, `oldest`, `latestmap`, `oldestmap`, `mapmax`, `mapmin`, `sum` |
+| `map[string]time` | `merge`, `latest`, `oldest`, `latestmap`, `oldestmap`, `mapmax`, `mapmin` |
+| `map[string]string`, `map[string]bool`, `map[string]value` | `merge`, `latest`, `oldest`, `latestmap`, `oldestmap` |
+| `map[string]intsum` | `sum` |
+| `membership`, `[]timebucket`, `dynamic` | none |
+
+- An empty `mergeop` is always accepted. Identifier fields must omit it.
+- `latest` / `oldest` keep the newest / first value; `max` / `min` / `sum` / `count` act on the value; `merge` unions sets and maps; `latestmap` / `oldestmap` / `mapmax` / `mapmin` decide per map key.
+- `capped` is not valid for any type.
