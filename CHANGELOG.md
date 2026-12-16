@@ -4,6 +4,37 @@ All notable changes to this skills repo are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-16
+
+Checked against the Lytics API as deployed on 2026-12-16. None of it has
+been run against a live account yet.
+
+### Added
+
+- **Cloud Connect data models** (`lytics-integrations`, new `data-models`
+  mode): list, create, update, run, delete, logs and health. Covers the v2
+  request body (`is_v2: true` is what makes a create v2), the nested
+  `config` form, schedule values (`run_frequency` is case-sensitive), how a
+  partial update replaces each setting whole, and how array and JSON columns
+  become list and map fields, including JSON-text arrays of numbers or
+  objects, which currently land as one element.
+- **`datamodel` sync type** (`lytics-account`): copies v2 data models by
+  `slug`, remaps `connection_id`, checks mapping targets and the identity
+  field in the destination, creates them `disabled`, and reports the two
+  differences the API can't write (target table, connection) as conflicts.
+
+### Fixed
+
+- **Connection updates** said `PUT /v2/connection/{id}` takes an updated
+  config. It changes only `label`, `description` and `auth_ids`, so account
+  sync now reports a differing connection config as a conflict instead of
+  claiming to copy it. Connection create now lists its required fields
+  (`connection_config_slug` and at least one auth among them) and the
+  `config` keys the API keeps; connection types are listed with
+  `GET /v2/connectionconfig`.
+- **Schema sync** would copy the fields a data model creates for itself.
+  It now leaves out fields and mappings with `managed_by: "Cloud Connect"`.
+
 ## [0.5.0] - 2026-12-15
 
 Checked against the Lytics API as deployed on 2026-12-15. None of it has

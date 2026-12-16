@@ -49,6 +49,7 @@ Translate the selector into a concrete list of source objects:
 | All flows | `GET /v2/flow/ui`, grouped by `flow_id`, highest numeric `version` of each |
 | Single/all job | `GET /v2/job` (add `show_completed=true&show_deleted=false` when broad). Skip jobs with `config.flow_progress`: they are flow steps and travel with their flow |
 | Single/all connection | `GET /v2/connection` |
+| Single/all data model | `GET /v2/datamodel`, filtered by `slug`. Only rows with `is_v2: true` can be synced; a legacy one is a blocker |
 | Single/all auth | `GET /v2/auth` |
 | Single template | `GET /v2/template` then filter by `name` (or `GET /v2/template/{id}` if id-like). Both return metadata only; fetch the body per template from `GET /v2/template/{id}/definition` (`.data`). |
 | All templates | `GET /v2/template`, then `GET /v2/template/{id}/definition` per row for the body |

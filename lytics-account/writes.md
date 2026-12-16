@@ -1,6 +1,6 @@
 # Per-Type Writes
 
-How each object type is written to the destination: segments, schema, flows, jobs, connections, templates, auth. Read before executing Step 7 for that type.
+How each object type is written to the destination: segments, schema, flows, jobs, connections, data models, templates, auth. Read before executing Step 7 for that type.
 
 ## Per-Type Writes
 
@@ -32,6 +32,8 @@ If it is `true`, the destination uses **schema patches**. Otherwise (`false`, `n
 
 **Direct-publish path:**
 Write fields, mappings, idconfig and rank to the draft, then publish once per run (`POST /v2/schema/{table}/publish`) with a tag like `account-sync-<src>-to-<dst>-<ISO8601>` and a description; both are required. Publish ships the **whole shared draft**, so put `dst GET /v2/schema/{table}/compare` in the plan and list any change the run did not make. A schema write is NOT complete until publish succeeds -- same rule as the `lytics-schema` skill. `.data.id` is the new live version; verify against it with `?version_id=`, since a GET without it reads the draft.
+
+**Cloud Connect fields are not schema sync's to write.** Leave out every field and mapping whose `managed_by` is `Cloud Connect`, and say in the plan how many were left out: a data model creates them in the destination when it is created ([Data Models](#data-models)).
 
 **Streams are not created**. Mapping copies require the source stream to exist in the destination. If a referenced stream is absent, classify the mapping as `conflict` with reason "source stream not present in destination" and surface it in Blockers.
 
@@ -66,8 +68,20 @@ A job whose `config.flow_progress` is set belongs to a flow step: never sync it 
 
 ### Connections
 1. Resolve each of the connection's top-level `auth_ids` in the destination by `(label, type)`. If one is missing, block.
-2. Copy the connection `config` verbatim with the remapped `auth_ids`; apply traceability append.
-3. Write via `POST /v2/connection` or `PUT /v2/connection/{id}`.
+2. Create: `dst POST /v2/connection` with `label`, `description` (traceability append), `provider_slug`, `connection_config_slug`, the remapped `auth_ids` and the source `config`. `config` names the warehouse (`project`, `dataset`, `database`, ...): copied as-is, the destination connection reads the source's warehouse. Flag that on the op line so the user can say whether that is intended.
+3. Update: `dst PUT /v2/connection/{id}` changes only `label`, `description` and `auth_ids`; the API ignores `config`. A connection whose `config` or `connection_config_slug` differs between the accounts can't be brought in line by sync: classify it `conflict` with that reason and list it in Blockers.
+
+### Data Models
+Only v2 data models (`is_v2: true`) are synced; a legacy data model in the source is a blocker. A data model writes after its connection, and after the schema phase has published every field its `mappings` target ([dependencies.md](dependencies.md)).
+
+1. Resolve `connection_id` through the connection map. A connection missing from the destination is a blocker.
+2. Build the body from the source's top-level settings: `is_v2: true`, `name`, `slug`, `description`, `sql`, `joined_to`, `create_profiles`, `activated_fields`, `mappings`, `run_schedule`, and the remapped `connection_id`. Don't also send `config`: when it is present the API ignores the top-level settings.
+3. `sql` is copied verbatim and runs against the destination's connection. If the two accounts' connections read different projects, datasets or schemas, the table names in it may need changing: put a **"review SQL"** note on the op line.
+4. Create: `dst POST /v2/datamodel` with `status: "disabled"`, whatever the source's status. An enabled data model starts syncing warehouse rows into the destination's profiles, and creates profiles when `create_profiles` is true; say so in the plan and leave enabling to the user (the `lytics-integrations` skill, `data-models.md`). With activated fields, create runs the query against the destination's warehouse to type them, so a query that fails there fails the create.
+5. Update: `dst PUT /v2/datamodel/{id}` with every setting from step 2 except `slug`, `connection_id` and `status`. Each setting sent replaces that setting whole, so send them all, complete. Leave the destination's `status` alone. Two differences can't be written and are `conflict`s: `joined_to.foreign_table` (the API refuses to change the target table) and a destination `connection_id` other than the remapped source one (the API ignores `connection_id` on update; the fix is to recreate the data model in the destination by hand).
+6. `mappings` need schema publish permission on the destination token: without it create and update are 403 `... User is not authorized to manage datamodel mappings.`
+7. Read-after-write: GET, normalize ([normalization.md](normalization.md)), diff.
+8. Creating the data model publishes its own schema fields in the destination: `cc_<slug>_<column>` for each activated field and the membership field `cc_<slug>`, all with `managed_by: "Cloud Connect"`. They belong to the data model, so schema sync never writes them ([Schema Fields and Mappings](#schema-fields-and-mappings)).
 
 ### Templates
 Templates (the `lytics-integrations` skill) are referenced by jobs via `config.template_id`. Templates therefore sync **before** any dependent job; the topological sort enforces this naturally via the dep edge added in Step 3 ([dependencies.md](dependencies.md)).
