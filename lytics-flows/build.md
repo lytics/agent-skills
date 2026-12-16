@@ -102,6 +102,11 @@ TRIGGER: On entry to "New Signups" segment
 
 A step with a condition moves on as soon as the condition is met. Add `delay` or `delay_until` to cap the wait; without one it waits indefinitely. When the cap runs out first, the user follows the step's timeout edge (see Edges) if it has one, otherwise its normal edge.
 
+Before building an event wait, check where the stream's events come from and what the steps after it need:
+- **Only events collected live release a wait**: the JavaScript tag and the collect API (`/collect/json/{stream}`). Events written by an import job or sent to `/collect/bulk/{stream}` may never release one. Some accounts route those through a separate pipeline that flows don't watch, and the API doesn't show which accounts do. For a stream filled by an import, prefer a `delay_condition` on the field the import maps, and say why in the plan. A profile condition that is already true when the user arrives releases them at once. Build an event wait on an imported stream only if the user has seen one release on this account.
+- **The event is not stored on the profile.** Steps after the wait see only the profile, so a conditional split can't branch on what the event contained, and can't tell a released user from one whose wait timed out. Use a timeout edge for that (see Edges and "Remind unless they buy").
+- **Very large events can be missed.** A profile's new events reach its flows in batches of at most 64 KB, and an event that doesn't fit is skipped. An event over 64 KB never releases a wait, and a matching event in a large burst can be missed; the user then follows the timeout path.
+
 Test an event filter on sample events before saving it (read-only; run immediately). `events` takes up to 50 events as `GET /v2/stream/{stream}/events` returns them:
 ```bash
 curl -sS -w '\n%{http_code}\n' -X POST "${LYTICS_API_URL:-https://api.lytics.io}/v2/flow/ui/event-filter/test" \
@@ -149,7 +154,7 @@ Conditional split edge (FilterQL, see `references/filterql-grammar.md`):
 
 Step conditions (`condition.definition`, `delay_condition`) cannot use `_segments` or `_flow_stages`: the save fails with 400 `Invalid flow.` To act on audience membership, use the entry segment or `delay_until_enters`.
 
-Timeout edge (from a wait that has a condition and a `delay` or `delay_until`; taken when the cap runs out before the condition is met):
+Timeout edge (from a wait that has a condition and a `delay` or `delay_until`; taken when the cap runs out before the condition is met). For an event wait it is the only way to send released and timed-out users down different paths:
 ```json
 {"id": "2000-5000-timeout", "source": 2000, "target": 5000, "type": "connected", "timeout": true}
 ```
