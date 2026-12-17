@@ -22,6 +22,7 @@ Answers "is my data flowing correctly?" Two read-only modes: a unified health re
 - **`GET /v2/control/eventquota/thresholds` has no usage in it**: it only lists the alert levels. Usage is in `health-check.md` Check 4.
 - **`/v2/metric` needs `dimension_id`, `dimension_type` and `aggregation`**, and `range` is a duration (`7d`), not `now-7d`.
 - **Field freshness is per-field `last_seen` on `GET /api/schema/_streams`**, not the schema field's `modified`, which is when its *definition* was last edited.
+- **`GET /api/schema/_streams` hides internal fields**, `_ip` among them. A key missing from it can still be on every event: check a raw event from `GET /v2/stream/{stream}/events` before reporting it absent.
 - One failed check must not block the report: report the error for that dimension and continue with the others.
 
 ## Modes

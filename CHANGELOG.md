@@ -4,6 +4,31 @@ All notable changes to this skills repo are documented here.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-16
+
+Run against a live account (an internal analytics account, through a
+schema patch that was never applied) on 2026-12-16.
+
+### Added
+
+- **Schema preview** (`lytics-schema`): `POST /v2/schema/{table}/evaluate`
+  runs a patch, the draft or a published version against events you
+  supply and returns the profiles they would build, without writing
+  anything. `POST /v2/schema/expression/evaluate` checks one expression
+  against one event. The patch workflow now previews before it asks to
+  apply.
+- **Field size limits** (`lytics-schema`): `capacity` and `keep_days` on set
+  and map fields.
+
+### Fixed
+
+- **Scalar counters** (`lytics-schema`): an `int` sum mapped from a bare `1`
+  stays empty; the skill now says to use `toint(1)`.
+- **Hidden stream fields** (`lytics-schema`, `lytics-data-health`):
+  `GET /api/schema/_streams` leaves out internal fields such as `_ip`, so a
+  key missing from it may still be on every event. Both skills now say to
+  check a raw event before calling a key absent.
+
 ## [0.7.1] - 2026-12-16
 
 Checked against the Lytics API as deployed on 2026-12-16. None of it has
