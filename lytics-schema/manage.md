@@ -77,6 +77,31 @@ A mapping connects a source stream field to a target schema field via an LQL exp
 
 Common expressions: pass-through `raw_field_name`; set/array `set(raw_field)`; email normalization `email(email_address)`; hashing `hash.sha256(email(email))`; URL parsing `url(page_url)`; type casting `todate(timestamp_field)`.
 
+**A scalar counter needs `toint(1)`.** An `int` field with mergeop `sum` and expression `1` stays empty when the schema runs, although `1` evaluates on its own. `toint(1)` counts. Map counters such as `map(area, 1)` are unaffected.
+
+**Sets and maps take a size limit on the field**: `capacity` (most entries kept) and `keep_days` (drop entries older than this), for example `{"id": "route_ts", "type": "map[string]time", "mergeop": "mapmax", "capacity": 200, "keep_days": 90}`.
+
+## Preview before apply or publish
+
+Run a schema version against events you supply, and see the profiles it would build. Nothing is written.
+
+| Call | Does |
+|---|---|
+| `POST /v2/schema/{table}/evaluate?patch_id=<id>` | The patch merged onto the live schema. Without `patch_id` it runs the draft; `version_id=` runs a published version |
+| `POST /v2/schema/expression/evaluate` | One expression against one event: `{"expression": "geocity(_ip)", "data": {...}}` |
+
+The evaluate body maps stream names to arrays of events, and the response is the array of profiles they merge into:
+
+```json
+{"web_events": [{"user_id": "u1", "_e": "pv", "area": "home"}], "staging_events": [ ... ]}
+```
+
+- Use real events: `GET /v2/stream/{stream}/events` returns the 10 most recent. Include a stream that should build nothing, and check that it doesn't.
+- To exercise a guard the sample never hits, send a copy of a real event with the guarded key changed.
+- The preview sees only the events you send, so it can't measure a share across the whole stream. Measure that after apply.
+- `epochms()` returns the time of the preview, not of the event.
+- The responses hold real profile values. Summarize which fields filled; don't print identifiers or names.
+
 ## Rankings, identity, LQL
 
 Rank and identity config are written like fields: into a patch, or into the draft and then published. Neither takes effect until apply or publish.
@@ -99,7 +124,7 @@ A patch groups related changes into a named changeset that is reviewed and appli
 | Call | Does |
 |---|---|
 | `GET /v2/schema/patch/{table}` | List patches |
-| `POST /v2/schema/patch/{table}` | Create, with `{"tag": "...", "description": "..."}`. Create checks only that `tag` is at most 264 characters, but apply needs a tag |
+| `POST /v2/schema/patch/{table}` | Create, with `{"tag": "...", "description": "..."}`; answers 201. Create checks only that `tag` is at most 264 characters, but apply needs a tag |
 | `GET /v2/schema/patch/{table}/{patch_id}` | One patch, with diffs against the live schema |
 | `POST /v2/schema/patch/{table}/{patch_id}` | Update patch metadata, e.g. `{"description": "..."}` |
 | `DELETE /v2/schema/patch/{table}/{patch_id}` | Delete the patch (discard all its changes) |
@@ -126,8 +151,9 @@ Adding a field with its mapping:
 2. Add the field.
 3. Add a mapping for it. Always ask: "Which stream should populate this field, and what is the source field name?" If the user doesn't know, list `GET /v2/stream/names`.
 4. Review: GET the patch to see every change vs live, and clear any `configuration_error`.
-5. Confirm with the user, showing the diff summary (`references/confirmation-gate.md`).
-6. Apply the patch, then read the change back with `?version_id=<.data.id>`.
+5. Preview it against real events (`evaluate?patch_id=`, above) and check every new field fills.
+6. Confirm with the user, showing the diff summary and what the preview filled (`references/confirmation-gate.md`).
+7. Apply the patch, then read the change back with `?version_id=<.data.id>`.
 
 **Turning patches on.** `POST /v2/schema/patch/migrate` moves each table's unpublished draft changes into a patch tagged `Migrated Draft Changes`, then sets `enable_schema_patches` to `true`. It returns `{"enable_schema_patches": true, "patches": [{"table", "patch_id"}]}` and is safe to repeat. It changes how every user edits the schema, so it goes through the confirmation gate; afterwards, review the migrated patches with the user. Never PUT the setting directly.
 

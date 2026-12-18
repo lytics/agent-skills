@@ -28,6 +28,10 @@ The profile schema: which fields exist on a table (default `user`), how stream d
 - **Reads default to the draft.** Field, mapping, idconfig and rank GETs without `?version_id=` show unpublished edits. To prove a change shipped, read the version id that publish or apply returned.
 - **Publish ships the whole shared draft**, including edits other users staged. Show `GET /v2/schema/{table}/compare` before confirming and ask about changes you did not make.
 - **A direct-mode write is not done until publish succeeds**; unpublished edits stay staged and have no effect. This includes identity config and rank.
+- **Preview before you apply.** `POST /v2/schema/{table}/evaluate?patch_id=<id>` runs a patch against events you pass and returns the profiles they would build, writing nothing (`manage.md`, Preview).
+- **A scalar counter needs `toint(1)`.** An `int` sum mapped from a bare `1` stays empty.
+- **`IN`, `or()` and infix `OR` leave a mapped field empty.** Inside a mapping they produce nothing, and the patch shows no `configuration_error`. `POST /v2/schema/expression/evaluate` accepts them, so it is no proof. Use one `eq(...)` per mapping and confirm with a patch preview.
+- **A field missing from `GET /api/schema/_streams` may still be on the events.** That list hides internal fields such as `_ip`. Read a raw event (`GET /v2/stream/{stream}/events`) before concluding a key is absent.
 
 ## Modes
 
