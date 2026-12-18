@@ -24,6 +24,10 @@ schema patch that was never applied) on 2026-12-16.
 
 - **Scalar counters** (`lytics-schema`): an `int` sum mapped from a bare `1`
   stays empty; the skill now says to use `toint(1)`.
+- **Boolean operators in mappings** (`lytics-schema`): `IN`, `or()` and
+  infix `OR` leave the mapped field empty with no configuration error,
+  though the expression evaluator accepts them. The skill now says to use
+  a single `eq` and confirm with a patch preview.
 - **Hidden stream fields** (`lytics-schema`, `lytics-data-health`):
   `GET /api/schema/_streams` leaves out internal fields such as `_ip`, so a
   key missing from it may still be on every event. Both skills now say to

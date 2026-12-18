@@ -30,6 +30,7 @@ The profile schema: which fields exist on a table (default `user`), how stream d
 - **A direct-mode write is not done until publish succeeds**; unpublished edits stay staged and have no effect. This includes identity config and rank.
 - **Preview before you apply.** `POST /v2/schema/{table}/evaluate?patch_id=<id>` runs a patch against events you pass and returns the profiles they would build, writing nothing (`manage.md`, Preview).
 - **A scalar counter needs `toint(1)`.** An `int` sum mapped from a bare `1` stays empty.
+- **`IN`, `or()` and infix `OR` leave a mapped field empty.** Inside a mapping they produce nothing, and the patch shows no `configuration_error`. `POST /v2/schema/expression/evaluate` accepts them, so it is no proof. Use one `eq(...)` per mapping and confirm with a patch preview.
 - **A field missing from `GET /api/schema/_streams` may still be on the events.** That list hides internal fields such as `_ip`. Read a raw event (`GET /v2/stream/{stream}/events`) before concluding a key is absent.
 
 ## Modes
